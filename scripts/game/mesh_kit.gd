@@ -263,6 +263,24 @@ static func limb_unit(r0: float, r1: float, seg := 12) -> Mesh:
 		return lathe(PackedVector2Array([Vector2(-1.0, 0.0), Vector2(-1.0, r1), Vector2(0.0, r0), Vector2(0.0, 0.0)]), seg, 30.0))
 
 
+## Rękaw / przedramię wzdłuż -Z od 0 do -1 (do skalowania na długość): poszerza się szybko przy
+## nadgarstku, a wrinkle dodaje fałdy materiału, żeby nie wyglądał jak rura.
+static func sleeve_unit(r0: float, r1: float, wrinkle := 0.05, seg := 20, rings := 16) -> Mesh:
+	var key := "sleeve_%.4f_%.4f_%.3f_%d" % [r0, r1, wrinkle, seg]
+	return cached(key, func():
+		var rs := []
+		for i in rings + 1:
+			var t := float(i) / float(rings)
+			var base := lerpf(r0, r1, sqrt(t))
+			var pts := PackedVector3Array()
+			for k in seg:
+				var a := TAU * float(k) / float(seg)
+				var w := 1.0 + wrinkle * (0.6 * sin(t * 19.0 + a + 1.3) * (0.5 + 0.5 * sin(a * 2.0 + t * 5.0)) + 0.4 * sin(t * 31.0 - a * 3.0))
+				pts.append(Vector3(cos(a) * base * w, sin(a) * base * w, -t))
+			rs.append(pts)
+		return loft(rs))
+
+
 ## Elipsoida (kula przeskalowana).
 static func ellipsoid(radii: Vector3, seg := 18) -> Mesh:
 	var key := "ell_%s_%d" % [str(radii), seg]
@@ -298,6 +316,69 @@ static func torus_x(R: float, r: float, seg_major := 24, seg_minor := 10) -> Mes
 					nrm.append(nn)
 				b.quad(pts[0], pts[1], pts[2], pts[3], nrm[0], nrm[1], nrm[2], nrm[3])
 		return b.commit())
+
+
+# --- Bryły z przekrojów (dłonie, przedramiona, pokrywa zamka) ------------------------
+
+## Pierścień w płaszczyźnie XY na wysokości z: zaokrąglony prostokąt (superelipsa).
+## a – połowa szerokości, bt/bb – połowa grubości w górę/w dół, n – kształt (2 = elipsa, 3+ = bardziej kanciasty),
+## arch – cofnięcie brzegów w osi +z (łuk kłykci), tilt – przesunięcie z zależne od x.
+static func ring(z: float, a: float, bt: float, bb: float, center := Vector2.ZERO, n := 2.6, count := 22,
+		arch := 0.0, tilt := 0.0) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var e := 2.0 / n
+	for i in count:
+		var t := TAU * float(i) / float(count)
+		var c := cos(t)
+		var s := sin(t)
+		var x := a * signf(c) * pow(absf(c), e)
+		var y := (bt if s >= 0.0 else bb) * signf(s) * pow(absf(s), e)
+		var xn := x / maxf(a, 0.0001)
+		out.append(Vector3(center.x + x, center.y + y, z + arch * xn * xn + tilt * xn))
+	return out
+
+
+## Bryła rozpięta na kolejnych pierścieniach (każdy ma tyle samo punktów). Gładkie normalne,
+## końce zamknięte wachlarzem do środka pierścienia.
+static func loft(rings: Array, cap_start := true, cap_end := true) -> ArrayMesh:
+	var b := Builder.new()
+	var nr := rings.size()
+	var np: int = (rings[0] as PackedVector3Array).size()
+	var centers: Array[Vector3] = []
+	for r in nr:
+		var c := Vector3.ZERO
+		for p in (rings[r] as PackedVector3Array):
+			c += p
+		centers.append(c / float(np))
+	var normals := []
+	for r in nr:
+		var ring_pts: PackedVector3Array = rings[r]
+		var row := PackedVector3Array()
+		for i in np:
+			var t_ring: Vector3 = ring_pts[(i + 1) % np] - ring_pts[(i - 1 + np) % np]
+			var t_long: Vector3 = (rings[mini(r + 1, nr - 1)] as PackedVector3Array)[i] - (rings[maxi(r - 1, 0)] as PackedVector3Array)[i]
+			var nn := t_ring.cross(t_long).normalized()
+			if nn.dot(ring_pts[i] - centers[r]) < 0.0:
+				nn = -nn
+			row.append(nn)
+		normals.append(row)
+	for r in nr - 1:
+		var a: PackedVector3Array = rings[r]
+		var c: PackedVector3Array = rings[r + 1]
+		var na: PackedVector3Array = normals[r]
+		var nc: PackedVector3Array = normals[r + 1]
+		for i in np:
+			var j := (i + 1) % np
+			b.quad(a[i], a[j], c[j], c[i], na[i], na[j], nc[j], nc[i])
+	for end in [0, nr - 1]:
+		if (end == 0 and not cap_start) or (end == nr - 1 and not cap_end):
+			continue
+		var other := 1 if end == 0 else nr - 2
+		var cn := (centers[end] - centers[other]).normalized()
+		var pts: PackedVector3Array = rings[end]
+		for i in np:
+			b.tri(centers[end], pts[i], pts[(i + 1) % np], cn, cn, cn)
+	return b.commit()
 
 
 # --- Ostrze ------------------------------------------------------------------------

@@ -8,7 +8,7 @@ signal session_ready
 signal session_ended(reason: String)
 signal opponent_ready(peer_id: int)
 
-const GAME_VERSION := "0.2.0"
+const GAME_VERSION := "0.2.1"
 const LAN_PORT := 27777
 const LOBBY_TAG_KEY := "clutch1v1"
 const LOBBY_TAG_VALUE := "v1"

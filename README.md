@@ -44,6 +44,14 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 
 ## Co nowego w wersji 0.2
 
+### 0.2.1 (wersja testowa wyglądu broni)
+- Nowe dłonie: palce z trzech członów, dopasowane do chwytu każdej broni (AK, P2000). Drużyna T ma rękawiczki bez palców.
+- AK-47: nowy model (AKM), muszka osadzona na lufie, broń większa na ekranie (jak viewmodel_fov w CS).
+- AK-47: przeładowanie zamka bez przenikania. Broń obraca się prawym bokiem do góry, lewa dłoń sięga nad komorą do rączki zamka. To samo przy wyciąganiu broni.
+- AK-47: magazynek wyjmowany i wkładany prosto, lewa dłoń otwiera się przy zmianie chwytu.
+- P2000: broń wyżej i bliżej na ekranie, poprawione palce obu dłoni.
+- Jeszcze nie zrobione: przeładowanie zamka P2000, nowy wygląd karambitu, szybsze oglądanie i nowe ciosy karambitem.
+
 - Karambit zamiast zwykłego noża, trzymany jak w CS: palec wskazujący w pierścieniu, ostrze wychodzi spod małego palca.
 - Nowe modele broni, dłoni w rękawicach i postaci (CT i T), ręce same dopasowują się do broni.
 - Nowe animacje z pierwszej osoby: wyciąganie, przeładowanie z wyjęciem magazynka i przeładowaniem zamka, oglądanie broni (F), obracanie karambitu na palcu, cięcia i pchnięcie.

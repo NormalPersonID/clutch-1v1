@@ -9,9 +9,13 @@ extends Node3D
 ## Cały model jest pomniejszony i bliżej kamery, żeby nie wchodził w ściany.
 const SCALE := 0.35
 
+## pos/rot – ułożenie broni, sh_r/sh_l – barki (w realnej odległości od oczu), pole_* – w którą stronę
+## wychodzą łokcie, inspect – długość oglądania broni (s).
 const RIGS := {
-	"ak47": {"pos": Vector3(0.155, -0.215, -0.43), "rot": Vector3(0.0, 1.5, 0.0), "inspect": 4.2},
-	"p2000": {"pos": Vector3(0.13, -0.165, -0.43), "rot": Vector3(0.0, 2.0, 0.0), "inspect": 3.4},
+	"ak47": {"pos": Vector3(0.175, -0.115, -0.52), "rot": Vector3(-1.0, 3.5, 6.0), "inspect": 4.2,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(0.0, -0.5, -0.3), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"p2000": {"pos": Vector3(0.1, -0.095, -0.33), "rot": Vector3(-3.0, 4.0, 0.0), "inspect": 3.4,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(-0.1, -0.45, -0.15), "pole_l": Vector3(-1.0, -1.0, 0.0)},
 	"knife": {"pos": Vector3(0.165, -0.165, -0.38), "rot": Vector3(22.0, -4.0, 92.0), "inspect": 4.4},
 }
 ## Barki (w układzie widoku). Ramię i przedramię dopasowują się do dłoni.
@@ -19,6 +23,13 @@ const SHOULDER_R := Vector3(0.22, -0.42, 0.06)
 const SHOULDER_L := Vector3(-0.2, -0.44, 0.02)
 const UPPER_LEN := 0.3
 const FORE_LEN := 0.27
+## Największe dopuszczalne wygięcie nadgarstka (radiany, ok. 30°).
+const MAX_WRIST := 0.52
+## Dodatkowy zakres przy odgięciu dłoni do tyłu (grzbietem do przedramienia), razem ok. 55°.
+const MAX_WRIST_BACK := 0.44
+## Pole widzenia broni i rąk (pionowe, w stopniach). Węższe niż świat (73,7°), jak viewmodel_fov 68
+## w CS:GO: broń jest większa i mniej rozciągnięta na brzegach ekranu.
+const VM_FOV := 54.0
 
 ## Klatki kluczowe: tor -> płaska lista [czas, x, y, z, czas, x, y, z, ...] (czas 0..1).
 ## gp/gr – przesunięcie/obrót broni, lw – waga chwytu lewej dłoni (x: magazynek, y: zamek),
@@ -28,26 +39,46 @@ const FORE_LEN := 0.27
 const ANIMS := {
 	"ak47": {
 		"draw": {
-			"gp": [0, 0.04, -0.2, 0.08, 0.42, 0.0, 0.008, 0.0, 0.7, 0.0, -0.004, 0.0, 1, 0, 0, 0],
-			"gr": [0, -50, 10, -25, 0.42, 6, -2, 4, 0.7, -2, 0, -1, 1, 0, 0, 0],
-			"lw": [0, 0, 1, 0, 0.62, 0, 1, 0, 0.86, 0, 0, 0],
-			"lp": [0, -0.05, -0.25, 0.1, 0.42, 0, 0, 0, 0.56, 0, 0, 0, 0.62, 0, 0, 0.07, 0.66, 0, 0.012, 0.085, 0.74, 0, 0.02, 0.03, 0.86, 0, 0, 0],
-			"bp": [0, 0, 0, 0, 0.56, 0, 0, 0, 0.62, 0, 0, 0.07, 0.65, 0, 0, 0],
-			"ev": [0.02, "draw", 0.62, "bolt_back", 0.65, "bolt_fwd"],
+			# Broń wjeżdża od dołu i obraca się prawym bokiem do góry; lewa dłoń przechodzi po lewej stronie
+			# nad komorę, przeładowuje zamek i wraca pod łoże (tak jak w przeładowaniu).
+			"gp": [0, 0.04, -0.2, 0.08, 0.36, -0.045, 0.02, 0.0, 0.55, -0.05, 0.018, 0.004, 0.6, -0.046, 0.016, 0.0,
+				0.72, -0.01, 0.002, 0.0, 0.85, 0, 0, 0, 1, 0, 0, 0],
+			"gr": [0, -45, 10, -10, 0.36, 4, -3, 24, 0.45, 3, -3, 30, 0.55, 2, -3, 32, 0.6, 1, -2, 27, 0.72, -1, 0, 3,
+				0.85, 0, 0, 0, 0.92, 0.5, 0, 0, 1, 0, 0, 0],
+			"lw": [0, 0, 1, 0, 0.6, 0, 1, 0, 0.75, 0, 0, 0],
+			"lp": [0, -0.12, -0.25, 0.1, 0.22, -0.16, -0.02, 0.03, 0.3, -0.11, 0.06, 0.02, 0.36, -0.02, 0.045, 0.01, 0.41, 0, 0.004, -0.004,
+				0.44, 0, 0, 0, 0.465, 0, 0, 0, 0.525, 0, 0, 0.075, 0.5625, 0, 0.008, 0.08, 0.63, -0.04, 0.035, 0.02,
+				0.66, -0.115, 0.02, 0.0, 0.675, -0.13, -0.03, 0.0, 0.69, -0.1, -0.085, 0.0, 0.72, -0.035, -0.08, 0.0,
+				0.7425, -0.005, -0.022, 0.0, 0.78, 0, 0, 0],
+			"fc": [0, 0, 0.5, 0, 0.36, 0, 0.45, 0, 0.43, 0, 0, 0, 0.6, 0, 0, 0, 0.645, 0, 0.6, 0, 0.72, 0, 0.5, 0,
+				0.75, 0, 0.3, 0, 0.78, 0, 0, 0],
+			"bp": [0, 0, 0, 0, 0.465, 0, 0, 0, 0.525, 0, 0, 0.075, 0.5625, 0, 0, 0],
+			"ev": [0.02, "draw", 0.525, "bolt_back", 0.5625, "bolt_fwd"],
 		},
 		"reload": {
-			"gp": [0, 0, 0, 0, 0.1, -0.01, -0.025, 0.02, 0.3, -0.01, -0.035, 0.025, 0.58, -0.005, -0.03, 0.02,
-				0.63, -0.005, -0.02, 0.016, 0.7, 0, -0.01, 0.01, 0.8, 0, -0.014, 0.018, 0.9, 0, -0.004, 0.004, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.1, -6, 8, 26, 0.3, -8, 10, 32, 0.58, -6, 8, 30, 0.63, -3, 7, 25, 0.72, 2, -4, -18,
-				0.8, 3, -5, -22, 0.9, 1, -1, -4, 1, 0, 0, 0],
-			"lw": [0, 0, 0, 0, 0.06, 0, 0, 0, 0.16, 1, 0, 0, 0.64, 1, 0, 0, 0.72, 0, 1, 0, 0.84, 0, 1, 0, 0.94, 0, 0, 0],
-			"lp": [0, 0, 0, 0, 0.16, 0, 0, 0, 0.22, 0, -0.006, -0.01, 0.26, 0, -0.02, -0.02, 0.36, 0.01, -0.28, 0.06,
-				0.48, 0.01, -0.3, 0.06, 0.56, 0, -0.06, 0.0, 0.6, 0, -0.012, -0.006, 0.64, 0, 0, 0, 0.74, 0, 0, 0,
-				0.79, 0, 0, 0.075, 0.82, 0, 0.012, 0.085, 0.88, 0, 0.02, 0.03, 0.96, 0, 0, 0],
-			"lr": [0, 0, 0, 0, 0.22, 0, 0, 0, 0.26, -22, 0, 0, 0.36, -10, 0, 15, 0.5, -10, 0, 15, 0.58, -20, 0, 0, 0.64, 0, 0, 0],
-			"s_mag": [0, 0, 0, 0, 0.2, 1, 0, 0, 0.42, 1, 1, 0, 0.5, 1, 0, 0, 0.64, 0, 0, 0],
-			"bp": [0, 0, 0, 0, 0.74, 0, 0, 0, 0.79, 0, 0, 0.075, 0.82, 0, 0, 0],
-			"ev": [0.04, "reload_out", 0.62, "reload_in", 0.79, "bolt_back", 0.82, "bolt_fwd"],
+			# Wymiana magazynka: broń unosi się i przechyla spodem do kamery (widać gniazdo magazynka).
+			# Przeładowanie zamka: broń obraca się prawym bokiem do góry, lewa dłoń sięga nad komorą
+			# do rączki zamka po prawej stronie i ciągnie ją do tyłu (nie przechodzi przez broń).
+			"gp": [0, 0, 0, 0, 0.1, -0.03, 0.03, 0.02, 0.3, -0.035, 0.036, 0.025, 0.58, -0.03, 0.03, 0.02,
+				0.62, -0.028, 0.04, 0.016, 0.66, -0.03, 0.03, 0.016, 0.72, -0.045, 0.022, 0.0, 0.8, -0.05, 0.018, 0.004,
+				0.84, -0.046, 0.016, 0.0, 0.92, -0.01, 0.002, 0.0, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.1, 8, 6, -24, 0.3, 10, 8, -30, 0.58, 9, 7, -28, 0.62, 6, 5, -21, 0.66, 5, 4, -18,
+				0.72, 3, -2, 26, 0.77, 3, -3, 32, 0.81, 2, -3, 33, 0.85, 1, -2, 27, 0.93, -1, 0, 3, 1, 0, 0, 0],
+			"lw": [0, 0, 0, 0, 0.06, 0, 0, 0, 0.16, 1, 0, 0, 0.64, 1, 0, 0, 0.73, 0, 1, 0, 0.84, 0, 1, 0, 0.94, 0, 0, 0],
+			"lp": [0, 0, 0, 0, 0.06, 0, 0, 0, 0.1, -0.02, -0.045, 0.0, 0.14, -0.02, -0.02, 0.0, 0.16, 0, 0, 0, 0.22, 0, -0.012, -0.006, 0.26, 0, -0.035, -0.016, 0.3, 0, -0.06, -0.01, 0.36, 0.01, -0.28, 0.06,
+				0.48, 0.01, -0.3, 0.06, 0.55, 0, -0.07, -0.02, 0.58, 0, -0.04, -0.018, 0.62, 0, -0.008, -0.004, 0.64, 0, 0, 0, 0.652, -0.03, -0.005, 0.0, 0.668, -0.075, -0.04, 0.03, 0.688, -0.11, 0.0, 0.03,
+				0.71, -0.015, 0.05, 0.015, 0.735, 0, 0.004, -0.004, 0.75, 0, 0, 0, 0.79, 0, 0, 0.075, 0.815, 0, 0.008, 0.08,
+				0.86, -0.04, 0.035, 0.02, 0.88, -0.115, 0.02, 0.0, 0.89, -0.13, -0.03, 0.0, 0.9, -0.1, -0.085, 0.0, 0.92, -0.035, -0.08, 0.0, 0.935, -0.005, -0.022, 0.0, 0.96, 0, 0, 0],
+			"lr": [0, 0, 0, 0, 0.24, 0, 0, 0, 0.3, -22, 0, 0, 0.36, -10, 0, 15, 0.5, -10, 0, 15, 0.54, -16, 0, 4, 0.58, 0, 0, 0],
+			# Magazynek trzyma się dłoni dopiero, gdy ją chwyci (0.16), i puszcza po wsunięciu (0.64).
+			"s_mag": [0, 0, 0, 0, 0.155, 0, 0, 0, 0.165, 1, 0, 0, 0.3, 1, 0, 0, 0.31, 1, 1, 0, 0.46, 1, 1, 0,
+				0.47, 1, 0, 0, 0.635, 1, 0, 0, 0.645, 0, 0, 0],
+			"bp": [0, 0, 0, 0, 0.75, 0, 0, 0, 0.79, 0, 0, 0.075, 0.815, 0, 0, 0],
+			# Lewa dłoń otwiera się przy każdej zmianie chwytu i zaciska dopiero na nowym miejscu.
+			"fc": [0, 0, 0, 0, 0.06, 0, 0, 0, 0.09, 0, 0.7, 0, 0.14, 0, 0.5, 0, 0.17, 0, 0, 0,
+				0.64, 0, 0, 0, 0.665, 0, 0.3, 0, 0.69, 0, 0.65, 0, 0.72, 0, 0.45, 0, 0.745, 0, 0, 0,
+				0.84, 0, 0, 0, 0.87, 0, 0.6, 0, 0.92, 0, 0.5, 0, 0.94, 0, 0.3, 0, 0.96, 0, 0, 0],
+			"ev": [0.04, "reload_out", 0.62, "reload_in", 0.79, "bolt_back", 0.815, "bolt_fwd"],
 		},
 		"inspect": {
 			"gp": [0, 0, 0, 0, 0.12, -0.07, 0.04, 0.09, 0.4, -0.075, 0.045, 0.095, 0.5, -0.05, 0.03, 0.08,
@@ -132,6 +163,11 @@ var glove_mat_id := "glove_ct"
 var _sway_node: Node3D
 var _anim_node: Node3D
 var _grip_node: Node3D
+## Wolna lewa dłoń (przy nożu) – nie obraca się razem z prawą ręką.
+var _free_node: Node3D
+var _bare_arms := false
+## Ostatnie wygięcie nadgarstków w stopniach przed ograniczeniem (do strojenia chwytów).
+var wrist_bend := {"r": 0.0, "l": 0.0}
 var _rhand: HandModel
 var _lhand: HandModel
 var _arms := {}
@@ -142,6 +178,7 @@ var _lh_bolt := Transform3D.IDENTITY
 var _has_left := false
 var _pose_r := "rifle_grip"
 var _pose_l := "handguard"
+var _pose_bolt := "pinch"
 var _mag_axis := Vector3.DOWN
 
 var _anim := ""
@@ -161,6 +198,10 @@ var _land := 0.0
 var _swing_side := 1.0
 
 static var _parsed := {}
+## Kopie materiałów z własnym polem widzenia (oryginały są wspólne z modelami postaci).
+static var _fov_mats := {}
+## Aktualne ułożenie broni (kopia RIGS dla tej broni).
+var rig: Dictionary = {}
 
 
 func _ready() -> void:
@@ -178,20 +219,32 @@ func _ready() -> void:
 	_anim_node.add_child(_grip_node)
 	var sleeve := WeaponModels.team_mat(sleeve_color)
 	var glove := WeaponModels.mat(glove_mat_id)
+	# Terroryści: rękawice bez palców i gołe przedramiona (rękawy podwinięte), jak w CS.
+	_bare_arms = glove_mat_id == "glove_t"
+	var skin: Material = WeaponModels.mat("skin") if _bare_arms else null
+	var knuckles: Material = WeaponModels.mat("knuckle") if glove_mat_id == "glove_ct" else null
 	_rhand = HandModel.new()
 	_rhand.name = "RightHand"
 	_grip_node.add_child(_rhand)
-	_rhand.build(false, glove, glove, false, WeaponModels.mat("knuckle") if glove_mat_id == "glove_ct" else null)
+	_rhand.build(false, glove, glove, false, knuckles, skin)
 	_lhand = HandModel.new()
 	_lhand.name = "LeftHand"
 	_grip_node.add_child(_lhand)
-	_lhand.build(true, glove, glove, false, WeaponModels.mat("knuckle") if glove_mat_id == "glove_ct" else null)
+	_lhand.build(true, glove, glove, false, knuckles, skin)
+	_free_node = Node3D.new()
+	_free_node.name = "FreeHand"
+	_sway_node.add_child(_free_node)
 	for side in ["r", "l"]:
-		_arms[side + "_fore"] = MeshKit.inst(self, MeshKit.limb_unit(0.034, 0.046, 14), sleeve)
-		_arms[side + "_upper"] = MeshKit.inst(self, MeshKit.limb_unit(0.05, 0.058, 14), sleeve)
+		if _bare_arms:
+			_arms[side + "_fore"] = MeshKit.inst(self, MeshKit.sleeve_unit(0.0265, 0.039, 0.0, 22), skin)
+			_arms[side + "_cuff"] = MeshKit.inst(self, MeshKit.sleeve_unit(0.047, 0.051, 0.09, 20, 8), sleeve)
+		else:
+			_arms[side + "_fore"] = MeshKit.inst(self, MeshKit.sleeve_unit(0.0335, 0.047, 0.055, 22), sleeve)
+			_arms[side + "_cuff"] = MeshKit.inst(self, MeshKit.sleeve_unit(0.0372, 0.037, 0.03, 22, 6), sleeve)
+		_arms[side + "_upper"] = MeshKit.inst(self, MeshKit.sleeve_unit(0.05, 0.056, 0.04, 16), sleeve)
 		_arms[side + "_elbow"] = MeshKit.inst(self, MeshKit.ellipsoid(Vector3(0.05, 0.05, 0.05), 14), sleeve)
-		_arms[side + "_cuff"] = MeshKit.inst(self, MeshKit.limb_unit(0.039, 0.04, 14), sleeve)
 	_set_no_shadows(self)
+	_use_vm_fov(self)
 
 
 func set_weapon(id: String, draw_time: float) -> void:
@@ -207,6 +260,7 @@ func set_weapon(id: String, draw_time: float) -> void:
 	_lh_bolt = model.get_meta("lh_bolt", _lh)
 	_pose_r = model.get_meta("pose_r", "rifle_grip")
 	_pose_l = model.get_meta("pose_l", "handguard")
+	_pose_bolt = model.get_meta("pose_bolt", "pinch")
 	_mag_axis = model.get_meta("mag_axis", Vector3.DOWN)
 	mag = model.get_node_or_null("Mag")
 	if mag:
@@ -220,7 +274,8 @@ func set_weapon(id: String, draw_time: float) -> void:
 	_lhand.set_pose(_pose_l)
 	_lhand.visible = true
 	_set_no_shadows(model)
-	var rig: Dictionary = RIGS.get(id, RIGS["knife"])
+	_use_vm_fov(model)
+	rig = (RIGS.get(id, RIGS["knife"]) as Dictionary).duplicate()
 	_sway_node.position = rig["pos"]
 	_grip_node.rotation_degrees = rig["rot"]
 	_play("draw", maxf(draw_time, 0.05) if id != "knife" else maxf(draw_time * 1.6, 0.9))
@@ -238,10 +293,35 @@ func _make_flash() -> MeshInstance3D:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_texture = Effects.radial_texture(Color(1.0, 0.85, 0.5, 1.0), Color(1.0, 0.45, 0.1, 0.0))
+	m.use_fov_override = true
+	m.fov_override = VM_FOV
 	mi.material_override = m
 	mi.position = Vector3(0, 0, -0.04)
 	mi.visible = false
 	return mi
+
+
+## Podmienia materiały na kopie z polem widzenia VM_FOV.
+func _use_vm_fov(n: Node) -> void:
+	if n is GeometryInstance3D:
+		var gi := n as GeometryInstance3D
+		var m := gi.material_override as BaseMaterial3D
+		if m and not m.use_fov_override:
+			var key := m.get_instance_id()
+			if not _fov_mats.has(key):
+				var d := m.duplicate() as BaseMaterial3D
+				d.use_fov_override = true
+				d.fov_override = VM_FOV
+				_fov_mats[key] = d
+			gi.material_override = _fov_mats[key]
+	for c in n.get_children():
+		_use_vm_fov(c)
+
+
+## Włącza/wyłącza własne pole widzenia broni (np. do zbliżeń z innej kamery).
+static func set_vm_fov_enabled(on: bool) -> void:
+	for d in _fov_mats.values():
+		(d as BaseMaterial3D).use_fov_override = on
 
 
 func _set_no_shadows(n: Node) -> void:
@@ -365,7 +445,7 @@ func on_knife(kind: int) -> void:
 
 func on_inspect() -> void:
 	if _anim == "" or _anim == "inspect":
-		_play("inspect", float(RIGS.get(weapon_id, RIGS["knife"])["inspect"]))
+		_play("inspect", float(rig.get("inspect", 3.0)))
 
 
 func is_busy() -> bool:
@@ -386,7 +466,6 @@ func add_sway(rel: Vector2) -> void:
 func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> void:
 	if model == null:
 		return
-	var rig: Dictionary = RIGS.get(weapon_id, RIGS["knife"])
 	var pos: Vector3 = rig["pos"]
 	var rot := Vector3.ZERO
 
@@ -465,7 +544,7 @@ func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> 
 		lt.basis = lt.basis * Basis.from_euler(lr)
 		lt.origin += _track("lp", u)
 		_lhand.transform = lt
-		var pose_b := "mag" if lw.x >= lw.y else "pinch"
+		var pose_b := "mag" if lw.x >= lw.y else _pose_bolt
 		_lhand.blend_pose(_pose_l, pose_b, maxf(lw.x, lw.y), fc.y)
 		_lhand.visible = true
 	else:
@@ -515,22 +594,40 @@ func _play_event(ev: String) -> void:
 # --- Ręce (odwrotna kinematyka dwóch kości) --------------------------------------------
 
 func _update_arms() -> void:
-	_solve_arm("r", _rhand, SHOULDER_R, Vector3(1.0, -0.6, 0.3))
+	_solve_arm("r", _rhand, rig.get("sh_r", SHOULDER_R), rig.get("pole_r", Vector3(1.0, -0.6, 0.3)))
 	var show_left := _lhand.visible
 	for k in ["l_fore", "l_upper", "l_elbow", "l_cuff"]:
 		(_arms[k] as Node3D).visible = show_left
 	if show_left:
-		_solve_arm("l", _lhand, SHOULDER_L, Vector3(-1.0, -0.8, 0.2))
+		_solve_arm("l", _lhand, rig.get("sh_l", SHOULDER_L), rig.get("pole_l", Vector3(-1.0, -0.8, 0.2)))
 
 
 func _solve_arm(side: String, hand: HandModel, shoulder: Vector3, pole: Vector3) -> void:
 	var hand_t := global_transform.affine_inverse() * hand.global_transform
 	var wrist := hand_t * HandModel.wrist_local()
-	var cuff_end := hand_t * (HandModel.wrist_local() + Vector3(0, 0, 0.02))
 	var elbow := solve_ik(shoulder, wrist, UPPER_LEN, FORE_LEN, pole)
-	place_limb(_arms[side + "_fore"], wrist, elbow)
+	# Nadgarstek nie wygina się bardziej niż MAX_WRIST od osi dłoni: przedramię idzie wtedy
+	# bliżej przedłużenia dłoni, a ramię (poza ekranem) dopasowuje się do łokcia.
+	var axis := hand_t.basis.z.normalized()
+	var up := hand_t.basis.y.normalized()
+	var d := (elbow - wrist).normalized()
+	var ang := axis.angle_to(d)
+	wrist_bend[side] = rad_to_deg(ang)
+	# Odgięcie do grzbietu dłoni (jak przy trzymaniu łoża od spodu) może być większe.
+	var dev := d - axis * d.dot(axis)
+	var lim := MAX_WRIST
+	if dev.length() > 0.0001:
+		lim += MAX_WRIST_BACK * maxf(dev.normalized().dot(up), 0.0)
+	if ang > lim:
+		d = axis.slerp(d, lim / ang).normalized()
+		elbow = wrist + d * FORE_LEN
+	place_limb(_arms[side + "_fore"], wrist, elbow, up, Vector2(1.0, 0.8))
 	place_limb(_arms[side + "_upper"], elbow, shoulder)
-	place_limb(_arms[side + "_cuff"], hand_t * (HandModel.wrist_local() - Vector3(0, 0, 0.012)), cuff_end + (elbow - wrist).normalized() * 0.03)
+	if _bare_arms:
+		# Podwinięty rękaw tuż przed łokciem.
+		place_limb(_arms[side + "_cuff"], wrist + d * (FORE_LEN * 0.78), elbow + d * 0.02, up, Vector2(1.0, 0.86))
+	else:
+		place_limb(_arms[side + "_cuff"], wrist - d * 0.004, wrist + d * 0.034, up, Vector2(1.0, 0.8))
 	(_arms[side + "_elbow"] as Node3D).position = elbow
 
 
@@ -554,18 +651,27 @@ static func solve_ik(shoulder: Vector3, wrist: Vector3, l1: float, l2: float, po
 
 
 ## Ustawia stożek kończyny (siatka od z=0 do z=-1) między punktami a i b.
-static func place_limb(mi: Node3D, a: Vector3, b: Vector3) -> void:
+## up – kierunek "góry" przekroju (np. grzbiet dłoni), sxy – spłaszczenie przekroju.
+static func place_limb(mi: Node3D, a: Vector3, b: Vector3, up := Vector3.UP, sxy := Vector2.ONE) -> void:
 	var d := b - a
 	var length := d.length()
 	if length < 0.0001:
 		return
-	var up := Vector3.UP if absf(d.normalized().dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
-	mi.transform = Transform3D(Basis.looking_at(d / length, up) * Basis.from_scale(Vector3(1, 1, length)), a)
+	var dn := d / length
+	if absf(dn.dot(up.normalized())) > 0.95:
+		up = Vector3.UP if absf(dn.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
+	mi.transform = Transform3D(Basis.looking_at(dn, up) * Basis.from_scale(Vector3(sxy.x, sxy.y, length)), a)
 
 
+## Wylot lufy w świecie, tam gdzie widać go na ekranie (poprawka na węższe pole widzenia broni).
 func muzzle_global() -> Vector3:
 	if model:
 		var m := model.find_child("Muzzle", true, false) as Node3D
 		if m:
-			return m.global_position
+			var cam := get_parent() as Camera3D
+			if cam == null:
+				return m.global_position
+			var p := cam.global_transform.affine_inverse() * m.global_position
+			var k := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(VM_FOV) * 0.5)
+			return cam.global_transform * Vector3(p.x * k, p.y * k, p.z)
 	return global_position

@@ -41,6 +41,9 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--shotset="):
 			shot_set = a.trim_prefix("--shotset=")
+		if a.begins_with("--devscript="):
+			_run_devscript(a.trim_prefix("--devscript="))
+			return
 	for a in args:
 		if a.begins_with("--shots="):
 			var dir := a.trim_prefix("--shots=")
@@ -51,6 +54,22 @@ func _ready() -> void:
 					_showcase_vm(dir)
 				_:
 					_take_screenshots(dir)
+
+
+## Tryb deweloperski: uruchamia skrypt z metodą run(main) (np. podgląd viewmodelu) i zamyka grę.
+func _run_devscript(path: String) -> void:
+	if menu:
+		remove_child(menu)
+		menu.queue_free()
+		menu = null
+	var script := load(path) as GDScript
+	if script == null:
+		get_tree().quit(1)
+		return
+	var dev: Node = script.new()
+	add_child(dev)
+	await dev.run(self)
+	get_tree().quit(0)
 
 
 func _showcase_models(dir: String) -> void:
