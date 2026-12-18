@@ -157,6 +157,7 @@ func _ready() -> void:
 		viewmodel = Viewmodel.new()
 		viewmodel.name = "Viewmodel"
 		viewmodel.sleeve_color = PlayerModel.TEAM_COLORS[team]["shirt"]
+		viewmodel.glove_mat_id = PlayerModel.TEAM_COLORS[team]["glove"]
 		camera.add_child(viewmodel)
 		muzzle_light = OmniLight3D.new()
 		muzzle_light.light_color = Color(1.0, 0.75, 0.4)
@@ -246,7 +247,10 @@ func respawn(pos: Vector3, p_yaw: float, seq: int) -> void:
 	_snapshots.clear()
 	_remote_vel = Vector3.ZERO
 	model.set_dead(false)
-	model.rotation = Vector3(0, 0, 0)
+	# Po śmierci własne ciało było widoczne (kamera śmierci). Po odrodzeniu znowu
+	# zostawiamy z niego tylko cień, inaczej nakłada się na widok z pierwszej osoby.
+	if is_local_human:
+		model.set_shadow_only(true)
 	rotation = Vector3(0, yaw, 0)
 	_give_default_loadout()
 	draw_end_time = _now() + 0.3
@@ -272,7 +276,9 @@ func die(killer_pos: Vector3) -> void:
 	alive = false
 	hp = 0
 	collision.disabled = true
-	model.set_dead(true)
+	var away := global_position - killer_pos
+	away.y = 0.0
+	model.set_dead(true, Basis(Vector3.UP, yaw).inverse() * away)
 	velocity = Vector3.ZERO
 	if is_local_human:
 		viewmodel.visible = false
@@ -602,17 +608,12 @@ func _update_weapon(delta: float) -> void:
 
 func _start_reload(w: Dictionary) -> void:
 	reload_end_time = _now() + float(w["reload"])
+	# Dźwięki przeładowania odtwarza animacja z pierwszej osoby (zgrane z ruchem rąk).
 	if viewmodel:
 		viewmodel.on_reload(float(w["reload"]))
-	if is_local_human:
-		Sfx.play_2d("reload_out", -8.0)
-		get_tree().create_timer(float(w["reload"]) * 0.6).timeout.connect(_reload_click)
+	else:
+		model.play_reload(float(w["reload"]))
 	_net_reload.rpc()
-
-
-func _reload_click() -> void:
-	if is_reloading():
-		Sfx.play_2d("reload_in", -8.0)
 
 
 func _fire_bullet(w: Dictionary, now: float) -> void:
@@ -706,6 +707,8 @@ func _update_knife(w: Dictionary, now: float) -> void:
 		next_attack_time = now + float(w["slash_cycle"] if (landed or got_hit) else w["slash_cycle_miss"])
 	if viewmodel:
 		viewmodel.on_knife(attack)
+	else:
+		model.play_swing(attack)
 	var snd := "knife_hit" if got_hit else ("knife_stab" if attack == 1 else "knife_swing")
 	if is_local_human:
 		Sfx.play_2d(snd, -6.0)
@@ -791,13 +794,14 @@ func _net_fire_fx(weapon_index: int, end_point: Vector3, normal: Vector3, kind: 
 
 @rpc("authority", "call_remote", "unreliable")
 func _net_knife_fx(attack: int, hit: int) -> void:
-	model.play_swing()
+	model.play_swing(attack)
 	var snd := "knife_hit" if hit == 1 else ("knife_stab" if attack == 1 else "knife_swing")
 	Sfx.play_3d(snd, global_position + Vector3(0, 1.2, 0), 0.0, 6.0)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _net_reload() -> void:
+	model.play_reload(float(WeaponData.get_weapon(weapon_id).get("reload", 2.0)))
 	Sfx.play_3d("reload_out", global_position + Vector3(0, 1.3, 0), -4.0, 5.0)
 
 

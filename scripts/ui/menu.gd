@@ -6,6 +6,8 @@ var _status: Label
 var _code_label: Label
 var _code_hint: Label
 var _invite_btn: Button
+var _copy_btn: Button
+var _friends_box: VBoxContainer
 var _join_edit: LineEdit
 var _ip_edit: LineEdit
 var _name_edit: LineEdit
@@ -118,7 +120,7 @@ func _text(box: Control, text: String, size := 21, color := UITheme.TEXT) -> Lab
 func _show_home() -> void:
 	var box := _clear()
 	_text(box, "Jak zagrać ze znajomym", 32, UITheme.ACCENT)
-	_text(box, "1. Obaj włączcie Steama i uruchomcie grę.\n2. Jeden z Was klika „Stwórz grę (host)” i dostaje kod, np. K7Q2M.\n3. Drugi klika „Dołącz do gry (kod)”, wpisuje ten kod i klika „Dołącz”.\n4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.")
+	_text(box, "1. Obaj włączcie Steama i uruchomcie grę.\n2. Jeden z Was klika „Stwórz grę (host)” i dostaje kod, np. K7Q2M.\n3. Host klika „Zaproś” przy nicku kolegi albo wysyła mu kod.\n4. Kolega klika „Dołącz” w okienku z zaproszeniem (w grze) albo wpisuje kod w „Dołącz do gry (kod)”.\n5. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.")
 	_text(box, "Nie trzeba niczego ustawiać na routerze: połączenie idzie przez serwery Steama.", 19, UITheme.DIM)
 	_text(box, "Sterowanie: WASD – ruch, Spacja – skok, Ctrl – kucanie, Shift – ciche chodzenie, LPM – strzał, PPM – mocny cios nożem, R – przeładowanie, 1/2/3 – broń, Q – poprzednia broń, F – obejrzyj broń, TAB – wyniki, ESC – menu.", 18, UITheme.DIM)
 
@@ -144,14 +146,89 @@ func _on_host() -> void:
 	var box := _clear()
 	_text(box, "Twoja gra", 32, UITheme.ACCENT)
 	_text(box, "Kod gry dla kolegi:", 21, UITheme.DIM)
+	var code_row := HBoxContainer.new()
+	code_row.add_theme_constant_override("separation", 24)
+	box.add_child(code_row)
 	_code_label = UITheme.label("…", 84, Color.WHITE)
-	box.add_child(_code_label)
+	code_row.add_child(_code_label)
+	_copy_btn = UITheme.button("Kopiuj kod", _copy_code)
+	_copy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_copy_btn.custom_minimum_size.x = 200
+	_copy_btn.disabled = true
+	code_row.add_child(_copy_btn)
 	_code_hint = _text(box, "Tworzę grę na Steamie...", 20, UITheme.DIM)
-	_invite_btn = UITheme.button("Zaproś znajomego przez Steam", func(): Net.invite_friend())
-	_invite_btn.disabled = true
-	box.add_child(_invite_btn)
+	# Lista znajomych ze Steama z przyciskiem „Zaproś” (działa bez nakładki Steama).
+	var friends_head := HBoxContainer.new()
+	friends_head.add_theme_constant_override("separation", 16)
+	box.add_child(friends_head)
+	var fl := UITheme.label("Albo zaproś znajomego ze Steama:", 21)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	friends_head.add_child(fl)
+	var refresh := UITheme.button("Odśwież listę", _fill_friends)
+	refresh.custom_minimum_size = Vector2(190, 44)
+	friends_head.add_child(refresh)
+	_text(box, "Kolega musi mieć już włączoną tę grę. Wtedy zobaczy u siebie okienko z zaproszeniem.", 17, UITheme.DIM)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(700, 210)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_friends_box = VBoxContainer.new()
+	_friends_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_friends_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(_friends_box)
+	_text(_friends_box, "Lista pojawi się, gdy gra będzie gotowa...", 19, UITheme.DIM)
+	_invite_btn = null
+	if SteamService.overlay_available():
+		_invite_btn = UITheme.button("Otwórz okno zaproszeń Steama", func(): Net.invite_friend())
+		_invite_btn.disabled = true
+		box.add_child(_invite_btn)
 	box.add_child(UITheme.button("Anuluj", _cancel))
 	Net.host_steam()
+
+
+func _copy_code() -> void:
+	if Net.lobby_code == "":
+		return
+	DisplayServer.clipboard_set(Net.lobby_code)
+	if is_instance_valid(_copy_btn):
+		_copy_btn.text = "Skopiowano ✓"
+
+
+func _fill_friends() -> void:
+	if not is_instance_valid(_friends_box):
+		return
+	for c in _friends_box.get_children():
+		c.queue_free()
+	if Net.lobby_id == 0:
+		_text(_friends_box, "Lista pojawi się, gdy gra będzie gotowa...", 19, UITheme.DIM)
+		return
+	var friends := SteamService.get_online_friends()
+	if friends.is_empty():
+		_text(_friends_box, "Nikt z Twoich znajomych nie jest teraz w sieci Steam. Wyślij koledze kod gry.", 19, UITheme.DIM)
+		return
+	for f in friends:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		_friends_box.add_child(row)
+		var name_l := UITheme.label(str(f["name"]), 21)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_l.clip_text = true
+		row.add_child(name_l)
+		var state := UITheme.label("ma włączoną grę" if f["in_game"] else "w sieci", 17, Color(0.6, 0.9, 0.6) if f["in_game"] else UITheme.DIM)
+		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(state)
+		var fid: int = f["id"]
+		var b := Button.new()
+		b.text = "Zaproś"
+		b.custom_minimum_size = Vector2(150, 44)
+		b.pressed.connect(func():
+			if Net.invite_user(fid):
+				b.text = "Zaproszono ✓"
+			else:
+				b.text = "Nie wyszło")
+		row.add_child(b)
 
 
 func _on_code_ready(code: String) -> void:
@@ -161,10 +238,29 @@ func _on_code_ready(code: String) -> void:
 		return
 	if is_instance_valid(_code_label):
 		_code_label.text = code
+	if is_instance_valid(_copy_btn):
+		_copy_btn.disabled = false
 	if is_instance_valid(_code_hint):
-		_code_hint.text = "Wyślij ten kod koledze (np. na Discordzie albo w wiadomości na Steamie). Gdy wpisze go u siebie i kliknie „Dołącz”, mecz zacznie się sam. Możesz też kliknąć przycisk niżej i zaprosić go przez Steama (on też musi mieć włączoną grę)."
+		_code_hint.text = "Wyślij ten kod koledze (np. na Discordzie albo w wiadomości na Steamie). Gdy wpisze go u siebie w „Dołącz do gry (kod)”, mecz zacznie się sam."
 	if is_instance_valid(_invite_btn):
 		_invite_btn.disabled = false
+	_fill_friends()
+
+
+## Znajomy zaprosił nas przez Steama, a gra jest włączona: pytamy, czy dołączyć.
+func show_invite(inviter_name: String, lobby_id: int) -> void:
+	var box := _clear()
+	_text(box, "Zaproszenie do gry", 32, UITheme.ACCENT)
+	_text(box, "%s zaprasza Cię do meczu 1v1." % inviter_name, 24)
+	box.add_child(UITheme.button("Dołącz", func():
+		_show_busy("Dołączam do gry znajomego...")
+		Net.join_steam_lobby(lobby_id)))
+	box.add_child(UITheme.button("Nie teraz", _show_home))
+
+
+## Dołączanie rozpoczęte spoza menu (np. kliknięcie zaproszenia w Steamie).
+func show_joining() -> void:
+	_show_busy("Dołączam do gry znajomego...")
 
 
 func _show_join() -> void:

@@ -15,6 +15,7 @@ func _ready() -> void:
 	Net.session_ready.connect(_on_session_ready)
 	Net.session_ended.connect(_on_session_ended)
 	SteamService.invite_received.connect(_on_invite)
+	SteamService.lobby_invite_received.connect(_on_lobby_invite)
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--autotest-"):
@@ -34,10 +35,42 @@ func _ready() -> void:
 			get_tree().quit(2))
 	var invite := SteamService.take_pending_invite()
 	if invite != 0:
+		menu.show_joining()
 		Net.join_steam_lobby(invite)
+	var shot_set := ""
+	for a in args:
+		if a.begins_with("--shotset="):
+			shot_set = a.trim_prefix("--shotset=")
 	for a in args:
 		if a.begins_with("--shots="):
-			_take_screenshots(a.trim_prefix("--shots="))
+			var dir := a.trim_prefix("--shots=")
+			match shot_set:
+				"models":
+					_showcase_models(dir)
+				"vm":
+					_showcase_vm(dir)
+				_:
+					_take_screenshots(dir)
+
+
+func _showcase_models(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	if menu:
+		remove_child(menu)
+		menu.queue_free()
+		menu = null
+	await get_tree().create_timer(1.0).timeout
+	await Showcase.models(self, dir)
+	get_tree().quit(0)
+
+
+func _showcase_vm(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	await get_tree().create_timer(1.0).timeout
+	Net.start_practice()
+	await get_tree().create_timer(0.5).timeout
+	await Showcase.viewmodel(self, dir, game)
+	get_tree().quit(0)
 
 
 ## Tryb deweloperski: robi serię zrzutów ekranu (menu, gra) i zamyka grę.
@@ -136,7 +169,18 @@ func _on_invite(lobby_id: int) -> void:
 	# Zaproszenie ze Steama przyjęte w trakcie działania gry.
 	if game != null:
 		return
+	if menu != null:
+		menu.show_joining()
 	Net.join_steam_lobby(lobby_id)
+
+
+func _on_lobby_invite(inviter_id: int, lobby_id: int) -> void:
+	# Znajomy kliknął u siebie „Zaproś”. W trakcie meczu nie przerywamy gry.
+	if game != null or menu == null or lobby_id == 0:
+		return
+	if Net.mode == Net.Mode.STEAM_CLIENT:
+		return
+	menu.show_invite(SteamService.friend_name(inviter_id), lobby_id)
 
 
 ## Wywoływane z menu pauzy.

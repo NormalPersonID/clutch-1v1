@@ -8,7 +8,7 @@ signal session_ready
 signal session_ended(reason: String)
 signal opponent_ready(peer_id: int)
 
-const GAME_VERSION := "0.1.0"
+const GAME_VERSION := "0.2.0"
 const LAN_PORT := 27777
 const LOBBY_TAG_KEY := "clutch1v1"
 const LOBBY_TAG_VALUE := "v1"
@@ -113,9 +113,19 @@ func join_steam_lobby(id: int) -> void:
 	Steam.joinLobby(id)
 
 
+## Okno zaproszeń w nakładce Steama (działa tylko, gdy nakładka jest dostępna).
 func invite_friend() -> void:
 	if SteamService.available and lobby_id != 0:
 		Steam.activateGameOverlayInviteDialog(lobby_id)
+
+
+## Zaproszenie bez nakładki: znajomy dostaje okienko w grze i wiadomość na czacie Steama.
+func invite_user(friend_id: int) -> bool:
+	if not SteamService.available or lobby_id == 0 or mode != Mode.STEAM_HOST:
+		return false
+	var ok: bool = Steam.inviteUserToLobby(lobby_id, friend_id)
+	print("[NET] zaproszenie do ", friend_id, ": ", ok)
+	return ok
 
 
 func _on_lobby_created(result: int, new_lobby_id: int) -> void:
@@ -137,6 +147,7 @@ func _on_lobby_created(result: int, new_lobby_id: int) -> void:
 		return
 	multiplayer.multiplayer_peer = peer
 	player_names = {1: Settings.get_display_name()}
+	SteamService.set_lobby_presence(lobby_id)
 	print("[NET] lobby Steam utworzone: ", lobby_id, " kod ", lobby_code)
 	status_changed.emit("Czekam na przeciwnika...")
 	lobby_code_ready.emit(lobby_code)
@@ -247,6 +258,7 @@ func _on_peer_connected(id: int) -> void:
 	opponent_id = id
 	if lobby_id != 0:
 		Steam.setLobbyJoinable(lobby_id, false)
+		SteamService.set_match_presence()
 	_in_session = true
 	session_ready.emit()
 
@@ -336,6 +348,7 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if lobby_id != 0 and SteamService.available:
 		Steam.leaveLobby(lobby_id)
+		SteamService.clear_presence()
 	lobby_id = 0
 	lobby_code = ""
 	mode = Mode.NONE

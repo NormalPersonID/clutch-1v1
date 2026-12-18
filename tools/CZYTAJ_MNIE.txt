@@ -16,7 +16,10 @@ dzięki której gra korzysta z serwerów Steama za darmo.
 GRA ZE ZNAJOMYM (bez ustawiania routera)
 1. Obaj uruchamiacie grę.
 2. Jeden klika "Stwórz grę (host)" i dostaje kod (5 znaków, np. K7Q2M).
-3. Drugi klika "Dołącz do gry (kod)", wpisuje kod i klika "Dołącz".
+3. Host klika "Zaproś" przy nicku kolegi na liście znajomych.
+   Kolega (z włączoną grą) zobaczy okienko z zaproszeniem i klika "Dołącz".
+   Albo: host klika "Kopiuj kod" i wysyła kod koledze, a kolega klika
+   "Dołącz do gry (kod)", wpisuje kod i klika "Dołącz".
 4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.
 
 STEROWANIE

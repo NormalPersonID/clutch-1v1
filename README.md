@@ -17,7 +17,9 @@ Przed uruchomieniem włącz Steama i zaloguj się. Znajomi zobaczą na Steamie, 
 
 1. Obaj uruchamiacie grę.
 2. Jeden klika **Stwórz grę (host)** i dostaje 5-znakowy kod.
-3. Drugi klika **Dołącz do gry (kod)**, wpisuje kod i klika **Dołącz**.
+3. Host ma dwie możliwości:
+   - kliknąć **Zaproś** przy nicku kolegi na liście znajomych (kolega musi mieć już włączoną grę, wtedy zobaczy okienko z przyciskiem **Dołącz**),
+   - albo kliknąć **Kopiuj kod** i wysłać kod koledze. Kolega klika **Dołącz do gry (kod)**, wpisuje kod i klika **Dołącz**.
 4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.
 
 Bez kolegi możesz zagrać przez **Trening z botem**.
@@ -39,6 +41,14 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 | TAB | tabela wyników |
 | ESC | menu: czułość myszy (taka sama skala jak w CS), głośność, ekran |
 | Alt+Enter | pełny ekran / okno |
+
+## Co nowego w wersji 0.2
+
+- Karambit zamiast zwykłego noża, trzymany jak w CS: palec wskazujący w pierścieniu, ostrze wychodzi spod małego palca.
+- Nowe modele broni, dłoni w rękawicach i postaci (CT i T), ręce same dopasowują się do broni.
+- Nowe animacje z pierwszej osoby: wyciąganie, przeładowanie z wyjęciem magazynka i przeładowaniem zamka, oglądanie broni (F), obracanie karambitu na palcu, cięcia i pchnięcie.
+- Naprawione: po śmierci i odrodzeniu nie widać już własnej postaci nałożonej na widok z pierwszej osoby.
+- Zapraszanie znajomych prosto z gry (lista znajomych ze Steama), przycisk **Kopiuj kod**, dołączanie przez **Dołącz do gry** na liście znajomych Steama.
 
 ## Co jest w wersji 0.1 (etap 1)
 

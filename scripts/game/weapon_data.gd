@@ -39,7 +39,7 @@ const WEAPONS := {
 		"sound": "p2000_shot",
 	},
 	"knife": {
-		"name": "Nóż", "slot": 3, "type": "knife",
+		"name": "Karambit", "slot": 3, "type": "knife",
 		"armor_pen": 0.85, "speed": 250.0, "draw": 0.6,
 		"slash_damage": 40, "slash_damage_next": 25, "slash_back": 90,
 		"stab_damage": 65, "stab_back": 180,
