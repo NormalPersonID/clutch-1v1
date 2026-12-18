@@ -1,0 +1,7 @@
+# Godot
+.godot/
+*.import.tmp
+export_presets.cfg
+
+# Gotowe paczki gry (wrzucane do GitHub Releases, nie do repozytorium)
+build/
