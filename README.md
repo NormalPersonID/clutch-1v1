@@ -55,7 +55,7 @@ Plan: etap 2 to sklep z broniami i pieniądze za rundy, etap 3 to prawdziwe mode
 - Silnik: [Godot 4.7.2](https://godotengine.org) z modułem [GodotSteam 4.24](https://godotsteam.com) (AppID 480).
 - Sieć: lobby Steama + `SteamMultiplayerPeer` (serwery pośredniczące Valve), albo ENet na porcie 27777 dla LAN.
 - Host liczy obrażenia, rundy i wyniki. Każdy gracz steruje swoją postacią u siebie, a przeciwnik jest płynnie interpolowany.
-- Budowanie paczki na Windows: `tools/build_windows.sh`.
+- Budowanie paczki na Windows: `tools/build_windows.sh`. Po każdej zmianie w kodzie GitHub Actions sam uruchamia test i wrzuca nową paczkę do Releases (wersja z `project.godot`).
 - Testy automatyczne (bez ekranu):
   - `godot --headless --path . -- --autotest-practice` (bot kontra bot),
   - `godot --headless --path . -- --autotest-host` i w drugim oknie `-- --autotest-join` (dwie kopie gry przez sieć).
