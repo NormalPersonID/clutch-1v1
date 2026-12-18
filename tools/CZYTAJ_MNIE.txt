@@ -1,0 +1,27 @@
+CLUTCH 1v1 – jak uruchomić i zagrać
+====================================
+
+URUCHOMIENIE
+1. Włącz Steama i zaloguj się.
+2. Kliknij dwa razy plik Clutch1v1.exe (ten z ikonką programu).
+3. Jeśli Windows pokaże niebieskie okno "System Windows ochronił ten komputer":
+   kliknij "Więcej informacji", a potem "Uruchom mimo to".
+   (To normalne dla gier, które nie są kupione w sklepie.)
+4. Jeśli zapora Windows zapyta o dostęp do sieci, kliknij "Zezwól na dostęp".
+
+NIE USUWAJ plików steam_api64.dll i steam_appid.txt. Bez nich gra nie połączy się ze Steamem.
+Na Steamie znajomi zobaczą, że grasz w "Spacewar". To testowa aplikacja Valve,
+dzięki której gra korzysta z serwerów Steama za darmo.
+
+GRA ZE ZNAJOMYM (bez ustawiania routera)
+1. Obaj uruchamiacie grę.
+2. Jeden klika "Stwórz grę (host)" i dostaje kod (5 znaków, np. K7Q2M).
+3. Drugi klika "Dołącz do gry (kod)", wpisuje kod i klika "Dołącz".
+4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.
+
+STEROWANIE
+WASD – ruch, Spacja – skok, Ctrl – kucanie, Shift – ciche chodzenie,
+lewy przycisk myszy – strzał, prawy – mocny cios nożem, R – przeładowanie,
+1/2/3 – karabin/pistolet/nóż, Q – poprzednia broń, kółko myszy – zmiana broni,
+F – obejrzyj broń, TAB – wyniki, ESC – menu i ustawienia (czułość myszy, głośność),
+Alt+Enter – pełny ekran / okno.
