@@ -1,0 +1,57 @@
+; Engine configuration file.
+; Plik konfiguracyjny projektu Godot. Zwykle edytowany z poziomu edytora.
+
+config_version=5
+
+[application]
+
+config/name="Clutch 1v1"
+config/description="Pojedynki 1 na 1 w stylu Counter-Strike"
+config/version="0.2.1"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+boot_splash/bg_color=Color(0.07, 0.07, 0.08, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
+
+[autoload]
+
+Settings="*res://scripts/autoload/settings.gd"
+Sfx="*res://scripts/autoload/sfx.gd"
+SteamService="*res://scripts/autoload/steam_service.gd"
+Net="*res://scripts/autoload/net.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="players"
+3d_physics/layer_3="hitboxes"
+
+[physics]
+
+common/physics_ticks_per_second=64
+common/max_physics_steps_per_frame=8
+common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12=true
+rendering_device/fallback_to_opengl3=true
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.07, 0.07, 0.08, 1)
