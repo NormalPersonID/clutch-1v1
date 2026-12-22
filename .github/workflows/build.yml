@@ -1,0 +1,58 @@
+name: Zbuduj grę (Windows)
+
+# Po każdej zmianie w grze GitHub sam testuje ją, buduje paczkę na Windows
+# i wrzuca ją do zakładki Releases (wersja z pliku project.godot).
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "project.godot"
+      - "icon.svg"
+      - "scenes/**"
+      - "scripts/**"
+      - "tools/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    env:
+      TOOLS: ${{ github.workspace }}/../tools
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pobierz Godot 4.7.2 z GodotSteam 4.24
+        run: |
+          mkdir -p "$TOOLS/godot" && cd "$TOOLS/godot"
+          curl -fsSL --retry 3 -o editor.tar.xz https://codeberg.org/godotsteam/godotsteam/releases/download/v4.24/linux64-g472-s165-gs424-editor.tar.xz
+          curl -fsSL --retry 3 -o templates.tar.xz https://github.com/GodotSteam/GodotSteam/releases/download/v4.24/godotsteam-g472-s165-gs424-templates.tar.xz
+          tar -xJf editor.tar.xz
+          tar -xJf templates.tar.xz win64
+          rm -f editor.tar.xz templates.tar.xz
+          chmod +x godotsteam.472.editor.x86_64
+
+      - name: Test automatyczny (mecz bot kontra bot)
+        run: |
+          export LD_LIBRARY_PATH="$TOOLS/godot"
+          G="$TOOLS/godot/godotsteam.472.editor.x86_64"
+          "$G" --headless --path . --import || true
+          timeout 300 "$G" --headless --path . -- --autotest-practice
+
+      - name: Zbuduj paczkę
+        run: tools/build_windows.sh
+
+      - name: Wrzuć paczkę do Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'config/version="\K[^"]+' project.godot)
+          TAG="v$VERSION"
+          ZIP="build/Clutch1v1-$TAG-windows.zip"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Clutch 1v1 $TAG" --notes "Paczka zbudowana automatycznie z gałęzi ${GITHUB_REF_NAME}."
+          fi
+          gh release upload "$TAG" "$ZIP" --clobber
