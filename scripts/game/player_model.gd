@@ -19,8 +19,15 @@ const TEAM_COLORS := [
 ## Gdzie trzymana jest broń (węzeł WeaponHolder w układzie ramion) i pod jakim kątem.
 const HOLD := {
 	"ak47": [Vector3(0.1, 0.06, -0.33), Vector3(0, 0, 0)],
+	"m4a4": [Vector3(0.1, 0.06, -0.33), Vector3(0, 0, 0)],
+	"awp": [Vector3(0.1, 0.045, -0.33), Vector3(0, 0, 0)],
 	"p2000": [Vector3(0.03, 0.02, -0.4), Vector3(0, 0, 0)],
+	"glock": [Vector3(0.03, 0.02, -0.4), Vector3(0, 0, 0)],
+	"deagle": [Vector3(0.03, 0.02, -0.4), Vector3(0, 0, 0)],
 	"knife": [Vector3(0.15, -0.12, -0.3), Vector3(-8, 12, 0)],
+	"he": [Vector3(0.17, -0.04, -0.3), Vector3(0, 0, 0)],
+	"flash": [Vector3(0.17, -0.04, -0.3), Vector3(0, 0, 0)],
+	"smoke": [Vector3(0.17, -0.04, -0.3), Vector3(0, 0, 0)],
 }
 const SHOULDER_R := Vector3(0.18, 0.25, -0.02)
 const SHOULDER_L := Vector3(-0.17, 0.25, -0.1)
@@ -352,14 +359,23 @@ func animate(delta: float, local_vel: Vector3, on_floor: bool, crouch: float, pi
 	arms.rotation = Vector3(p + 0.24 * crouch + 0.05 * m * fwd, -chest.rotation.y - spine.rotation.y, 0.0)
 	head.rotation.x = p * 0.6 + 0.12 * crouch
 
-	# Ciosy nożem.
-	weapon_holder.rotation_degrees = (HOLD.get(weapon_id, HOLD["knife"])[1] as Vector3)
+	# Ciosy nożem i rzut granatem.
+	var hold: Array = HOLD.get(weapon_id, HOLD["knife"])
+	weapon_holder.position = hold[0]
+	weapon_holder.rotation_degrees = hold[1]
 	if _swing_t >= 0.0:
-		_swing_t += delta / (0.6 if _swing_kind == 1 else 0.4)
-		var k := sin(clampf(_swing_t, 0.0, 1.0) * PI)
+		_swing_t += delta / (0.6 if _swing_kind == 1 else (0.5 if _swing_kind == 2 else 0.4))
+		var u := clampf(_swing_t, 0.0, 1.0)
+		var k := sin(u * PI)
 		if _swing_kind == 1:
 			arms.rotation.x -= k * 0.5
 			weapon_holder.rotation_degrees.x += k * 50.0
+		elif _swing_kind == 2:
+			# Zamach za głowę i rzut do przodu.
+			var back := sin(clampf(u / 0.45, 0.0, 1.0) * PI * 0.5) * (1.0 - clampf((u - 0.45) / 0.2, 0.0, 1.0))
+			var fore := sin(clampf((u - 0.45) / 0.55, 0.0, 1.0) * PI)
+			weapon_holder.position += Vector3(0.04 * back, 0.3 * back + 0.08 * fore, 0.28 * back - 0.32 * fore)
+			weapon_holder.rotation_degrees.x += 70.0 * back - 45.0 * fore
 		else:
 			arms.rotation.y += k * -0.8
 			weapon_holder.rotation_degrees.z += k * 30.0

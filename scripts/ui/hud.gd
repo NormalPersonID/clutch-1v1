@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
-## Interfejs w trakcie gry: życie, pancerz, amunicja, celownik, wynik, czas, zabójstwa,
-## informacja po śmierci, wskaźnik obrażeń i tabela wyników (TAB).
+## Interfejs w trakcie gry: życie, pancerz, pieniądze, amunicja, wyposażenie, celownik, luneta,
+## wynik, czas, zabójstwa, informacja po śmierci, wskaźnik obrażeń, oślepienie i tabela wyników (TAB).
 
 class Crosshair extends Control:
 	var gap := 5.0
@@ -9,19 +9,34 @@ class Crosshair extends Control:
 	var thickness := 2.0
 	var color := Color(0.2, 1.0, 0.35)
 	var dot := false
+	var style := 0
+	var hit_alpha := 0.0
+	var hit_head := false
 
 	func _draw() -> void:
 		var c := size * 0.5
 		var outline := Color(0, 0, 0, 0.85)
-		if dot:
+		if hit_alpha > 0.01:
+			# Znacznik trafienia (ukośne kreski wokół celownika).
+			var hc := Color(1.0, 0.35, 0.3, hit_alpha) if hit_head else Color(1, 1, 1, hit_alpha)
+			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				draw_line(c + d * 7.0, c + d * 15.0, Color(0, 0, 0, hit_alpha * 0.8), 4.0)
+				draw_line(c + d * 7.0, c + d * 15.0, hc, 2.0)
+		if dot or style == 2:
 			draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), outline)
 			draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), color)
+			if style != 2:
+				return
+		if style == 2:
 			return
 		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
 			var a: Vector2 = c + d * gap
 			var b: Vector2 = c + d * (gap + length)
 			draw_line(a - d, b + d, outline, thickness + 2.0)
 			draw_line(a, b, color, thickness)
+		if style == 1:
+			draw_rect(Rect2(c - Vector2(1.5, 1.5), Vector2(3, 3)), outline)
+			draw_rect(Rect2(c - Vector2(0.5, 0.5), Vector2(1, 1)), color)
 
 
 class DamageIndicator extends Control:
@@ -37,15 +52,51 @@ class DamageIndicator extends Control:
 		draw_arc(c, r, angle - PI / 2 - 0.35, angle - PI / 2 + 0.35, 24, col, 10.0)
 
 
+## Luneta AWP: czarne tło z okrągłym wizjerem i cienkim krzyżem.
+class ScopeOverlay extends Control:
+	var blur := 0.0
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := size.y * 0.47
+		var black := Color(0, 0, 0, 1)
+		# Boki ekranu.
+		draw_rect(Rect2(0, 0, c.x - r, size.y), black)
+		draw_rect(Rect2(c.x + r, 0, size.x - c.x - r, size.y), black)
+		# Narożniki kwadratu wokół koła (pierścień z wielokątów).
+		var steps := 64
+		for i in steps:
+			var a0 := TAU * float(i) / steps
+			var a1 := TAU * float(i + 1) / steps
+			var p0 := c + Vector2(cos(a0), sin(a0)) * r
+			var p1 := c + Vector2(cos(a1), sin(a1)) * r
+			var q0 := c + Vector2(cos(a0), sin(a0)) * r * 1.6
+			var q1 := c + Vector2(cos(a1), sin(a1)) * r * 1.6
+			draw_colored_polygon(PackedVector2Array([p0, q0, q1, p1]), black)
+		draw_arc(c, r, 0, TAU, 96, Color(0, 0, 0, 0.9), 6.0)
+		# Krzyż przez cały wizjer.
+		var lc := Color(0, 0, 0, 0.95)
+		draw_line(Vector2(c.x - r, c.y), Vector2(c.x + r, c.y), lc, 1.5)
+		draw_line(Vector2(c.x, c.y - r), Vector2(c.x, c.y + r), lc, 1.5)
+		if blur > 0.01:
+			draw_circle(c, r, Color(0, 0, 0, 0.35 * blur))
+
+
 var game: Node = null
 
 var crosshair: Crosshair
 var damage_indicator: DamageIndicator
+var scope: ScopeOverlay
 var hp_label: Label
 var armor_label: Label
+var money_label: Label
+var money_popup: Label
+var buy_hint: Label
+var notice_label: Label
 var ammo_label: Label
 var reserve_label: Label
 var weapon_label: Label
+var inv_label: Label
 var timer_label: Label
 var round_label: Label
 var score_left: Label
@@ -56,6 +107,9 @@ var center_label: Label
 var sub_label: Label
 var killfeed: VBoxContainer
 var flash: ColorRect
+var blind_white: ColorRect
+var blind_image: TextureRect
+var smoke_fog: ColorRect
 var death_panel: PanelContainer
 var death_label: Label
 var scoreboard: PanelContainer
@@ -66,6 +120,9 @@ var hint_label: Label
 var _center_time := 0.0
 var _flash_alpha := 0.0
 var _scoreboard_refresh := 0.0
+var _money_popup_t := 0.0
+var _notice_t := 0.0
+var _shown_money := -1.0
 
 
 func _ready() -> void:
@@ -75,6 +132,18 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.get_theme()
 	add_child(root)
+
+	smoke_fog = ColorRect.new()
+	smoke_fog.set_anchors_preset(Control.PRESET_FULL_RECT)
+	smoke_fog.color = Color(0.6, 0.61, 0.6, 0.0)
+	smoke_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(smoke_fog)
+
+	scope = ScopeOverlay.new()
+	scope.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scope.visible = false
+	root.add_child(scope)
 
 	flash = ColorRect.new()
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -92,7 +161,7 @@ func _ready() -> void:
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(crosshair)
 
-	# Lewy dolny róg: życie i pancerz.
+	# Lewy dolny róg: życie i pancerz, nad nimi pieniądze.
 	var bl := _panel(root, Control.PRESET_BOTTOM_LEFT, Vector2(30, -110), Vector2(360, 84))
 	var bl_row := HBoxContainer.new()
 	bl_row.add_theme_constant_override("separation", 30)
@@ -100,7 +169,21 @@ func _ready() -> void:
 	hp_label = _stat(bl_row, "ŻYCIE")
 	armor_label = _stat(bl_row, "PANCERZ")
 
-	# Prawy dolny róg: amunicja.
+	var money_panel := _panel(root, Control.PRESET_BOTTOM_LEFT, Vector2(30, -176), Vector2(200, 56))
+	money_label = UITheme.label("$800", 34, Color(0.55, 0.95, 0.45))
+	money_panel.add_child(money_label)
+	money_popup = _outlined(UITheme.label("", 22, Color(0.55, 0.95, 0.45)), 6)
+	money_popup.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	money_popup.position = Vector2(244, -168)
+	money_popup.size = Vector2(700, 40)
+	root.add_child(money_popup)
+	buy_hint = _outlined(UITheme.label("", 19, Color(1.0, 0.85, 0.45)), 5)
+	buy_hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	buy_hint.position = Vector2(34, -212)
+	buy_hint.size = Vector2(600, 30)
+	root.add_child(buy_hint)
+
+	# Prawy dolny róg: amunicja, nad nią wyposażenie.
 	var br := _panel(root, Control.PRESET_BOTTOM_RIGHT, Vector2(-330, -126), Vector2(300, 100))
 	var br_box := VBoxContainer.new()
 	br_box.add_theme_constant_override("separation", 0)
@@ -116,6 +199,13 @@ func _ready() -> void:
 	reserve_label = UITheme.label(" / 90", 26, UITheme.DIM)
 	reserve_label.size_flags_vertical = Control.SIZE_SHRINK_END
 	ammo_row.add_child(reserve_label)
+	inv_label = _outlined(UITheme.label("", 18, Color(0.9, 0.9, 0.9)), 5)
+	inv_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	inv_label.position = Vector2(-430, -290)
+	inv_label.size = Vector2(400, 150)
+	inv_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inv_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	root.add_child(inv_label)
 
 	# Góra: wynik i czas.
 	var top := _panel(root, Control.PRESET_CENTER_TOP, Vector2(-260, 14), Vector2(520, 80))
@@ -154,17 +244,21 @@ func _ready() -> void:
 	center_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	center_label.position = Vector2(-600, -260)
 	center_label.size = Vector2(1200, 80)
-	center_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	center_label.add_theme_constant_override("outline_size", 10)
+	_outlined(center_label, 10)
 	root.add_child(center_label)
 	sub_label = UITheme.label("", 26, Color(0.9, 0.9, 0.9))
 	sub_label.set_anchors_preset(Control.PRESET_CENTER)
 	sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_label.position = Vector2(-600, -185)
 	sub_label.size = Vector2(1200, 40)
-	sub_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	sub_label.add_theme_constant_override("outline_size", 8)
+	_outlined(sub_label, 8)
 	root.add_child(sub_label)
+	notice_label = _outlined(UITheme.label("", 24, Color(1.0, 0.8, 0.45)), 7)
+	notice_label.set_anchors_preset(Control.PRESET_CENTER)
+	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice_label.position = Vector2(-600, 120)
+	notice_label.size = Vector2(1200, 40)
+	root.add_child(notice_label)
 
 	# Prawy górny róg: zabójstwa.
 	killfeed = VBoxContainer.new()
@@ -185,27 +279,38 @@ func _ready() -> void:
 	death_panel.visible = false
 
 	# Lewy górny róg: ping.
-	ping_label = UITheme.label("", 16, Color(0.85, 0.85, 0.85))
-	ping_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	ping_label.add_theme_constant_override("outline_size", 4)
+	ping_label = _outlined(UITheme.label("", 16, Color(0.85, 0.85, 0.85)), 4)
 	ping_label.position = Vector2(16, 10)
 	root.add_child(ping_label)
 
-	hint_label = UITheme.label("TAB – wyniki    ESC – menu i ustawienia    1/2/3 – broń    R – przeładuj    F – obejrzyj broń", 17, UITheme.DIM)
+	hint_label = UITheme.label("B – sklep    TAB – wyniki    ESC – menu    1/2/3/4 – broń i granaty    R – przeładuj    F – obejrzyj broń", 17, UITheme.DIM)
 	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hint_label.position = Vector2(-560, -34)
-	hint_label.size = Vector2(1120, 26)
+	hint_label.position = Vector2(-620, -34)
+	hint_label.size = Vector2(1240, 26)
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	hint_label.add_theme_constant_override("outline_size", 5)
+	_outlined(hint_label, 5)
 	root.add_child(hint_label)
+
+	# Oślepienie: biały ekran i "powidok" ostatniej klatki (jak w CS).
+	blind_image = TextureRect.new()
+	blind_image.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blind_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	blind_image.stretch_mode = TextureRect.STRETCH_SCALE
+	blind_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blind_image.modulate.a = 0.0
+	root.add_child(blind_image)
+	blind_white = ColorRect.new()
+	blind_white.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blind_white.color = Color(1, 1, 1, 0)
+	blind_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(blind_white)
 
 	# Tabela wyników.
 	scoreboard = PanelContainer.new()
 	scoreboard.set_anchors_preset(Control.PRESET_CENTER)
-	scoreboard.position = Vector2(-430, -200)
-	scoreboard.size = Vector2(860, 300)
+	scoreboard.position = Vector2(-470, -200)
+	scoreboard.size = Vector2(940, 300)
 	root.add_child(scoreboard)
 	var sb_box := VBoxContainer.new()
 	sb_box.add_theme_constant_override("separation", 14)
@@ -214,11 +319,18 @@ func _ready() -> void:
 	sb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sb_box.add_child(sb_title)
 	score_grid = GridContainer.new()
-	score_grid.columns = 7
-	score_grid.add_theme_constant_override("h_separation", 34)
+	score_grid.columns = 8
+	score_grid.add_theme_constant_override("h_separation", 30)
 	score_grid.add_theme_constant_override("v_separation", 10)
 	sb_box.add_child(score_grid)
 	scoreboard.visible = false
+
+
+func _outlined(l: Label, size: int) -> Label:
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", size)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
 
 
 func _panel(root: Control, preset: int, pos: Vector2, min_size: Vector2) -> PanelContainer:
@@ -258,11 +370,41 @@ func show_center(text: String, sub := "", duration := 3.0, color := Color.WHITE)
 	_center_time = duration
 
 
-func on_round_start(round_no: int) -> void:
+func show_notice(text: String) -> void:
+	notice_label.text = text
+	_notice_t = 2.2
+
+
+func on_round_start(round_no: int, halftime := false) -> void:
 	death_panel.visible = false
-	show_center("RUNDA %d" % round_no, "Przygotuj się!", 2.5)
-	if round_no > 2:
+	if halftime:
+		show_center("ZMIANA STRON", "Druga połowa – pieniądze od nowa ($800)", 4.0, UITheme.ACCENT)
+	elif round_no == 1:
+		show_center("RUNDA 1", "Runda pistoletowa – kup coś w sklepie (B)", 3.5)
+	else:
+		show_center("RUNDA %d" % round_no, "Przygotuj się! Sklep: B", 2.5)
+	if round_no > 3:
 		hint_label.visible = false
+
+
+func on_money(change: int, reason: String) -> void:
+	money_popup.text = "%s$%d %s" % ["+" if change > 0 else "-", absi(change), reason]
+	money_popup.add_theme_color_override("font_color", Color(0.55, 0.95, 0.45) if change > 0 else Color(1, 0.45, 0.4))
+	_money_popup_t = 3.5
+
+
+func on_hit_confirmed(head: bool) -> void:
+	crosshair.hit_alpha = 1.0
+	crosshair.hit_head = head
+
+
+func on_flashed(strength: float) -> void:
+	# Powidok: zatrzymany obraz z chwili wybuchu, który powoli blednie.
+	if DisplayServer.get_name() != "headless" and strength > 0.25:
+		var img := get_viewport().get_texture().get_image()
+		if img:
+			blind_image.texture = ImageTexture.create_from_image(img)
+	Sfx.play_2d("flash_ring", lerpf(-22.0, -6.0, strength))
 
 
 func on_local_damaged(attacker_pos: Vector3, amount: int) -> void:
@@ -298,7 +440,8 @@ func add_kill(killer: String, victim: String, weapon_id: String, headshot: bool,
 	row.add_child(UITheme.label("[%s]" % WeaponData.get_weapon(weapon_id)["name"], 19, UITheme.DIM))
 	if headshot:
 		row.add_child(UITheme.label("W GŁOWĘ", 17, Color(1.0, 0.4, 0.3)))
-	row.add_child(UITheme.label(victim, 19, Color(1, 1, 1)))
+	if killer != victim:
+		row.add_child(UITheme.label(victim, 19, Color(1, 1, 1)))
 	killfeed.add_child(p)
 	get_tree().create_timer(7.0).timeout.connect(p.queue_free)
 	while killfeed.get_child_count() > 5:
@@ -332,26 +475,45 @@ func _process(delta: float) -> void:
 	if p:
 		name_left.text = p.display_name
 		score_left.text = str(game.scores.get(p.peer_id, 0))
+		name_left.add_theme_color_override("font_color", Color(0.55, 0.72, 1.0) if p.team == 0 else Color(1.0, 0.75, 0.45))
 	if opp:
 		name_right.text = opp.display_name
 		score_right.text = str(game.scores.get(opp.peer_id, 0))
+		name_right.add_theme_color_override("font_color", Color(0.55, 0.72, 1.0) if opp.team == 0 else Color(1.0, 0.75, 0.45))
 	var t := maxf(game.time_left, 0.0)
 	timer_label.text = "%d:%02d" % [int(t) / 60, int(t) % 60]
 	timer_label.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if game.state == Game.State.LIVE and t < 10.0 else Color.WHITE)
-	round_label.text = "Runda %d   •   do %d wygranych" % [game.round_number, game.rounds_to_win]
+	var side := ""
+	if p:
+		side = "   •   grasz jako %s" % ("CT" if p.team == 0 else "TT")
+	round_label.text = "Runda %d   •   do %d wygranych%s" % [game.round_number, game.rounds_to_win, side]
 	if game.state == Game.State.FREEZE:
-		round_label.text = "Start za %d s" % ceili(t)
+		round_label.text = "Start za %d s   •   kup coś (B)" % ceili(t)
 
-	# Życie, pancerz, amunicja.
+	# Życie, pancerz, pieniądze, amunicja.
 	if p:
 		hp_label.text = str(p.hp)
 		hp_label.add_theme_color_override("font_color", Color(1, 0.3, 0.25) if p.hp <= 25 else Color.WHITE)
 		armor_label.text = str(p.armor) + (" +H" if p.helmet and p.armor > 0 else "")
+		var m := float(game.get_money(p.peer_id))
+		if _shown_money < 0.0:
+			_shown_money = m
+		_shown_money = move_toward(_shown_money, m, maxf(absf(m - _shown_money) * 6.0, 400.0) * delta)
+		money_label.text = "$%d" % int(round(_shown_money))
+		var bt: float = game.buy_time_left()
+		if p.alive and bt > 0.0 and game.in_buy_zone(p) and not game.buy_open:
+			buy_hint.text = "B – sklep (%d s)" % ceili(bt)
+		else:
+			buy_hint.text = ""
 		var w := WeaponData.get_weapon(p.weapon_id)
 		weapon_label.text = w["name"]
 		if w["type"] == "knife":
 			ammo_label.text = "—"
 			reserve_label.text = ""
+		elif w["type"] == "grenade":
+			ammo_label.text = "×%d" % p.nade_count(p.weapon_id)
+			reserve_label.text = ""
+			ammo_label.add_theme_color_override("font_color", Color.WHITE)
 		else:
 			var a: Array = p.get_ammo()
 			ammo_label.text = str(a[0])
@@ -359,10 +521,23 @@ func _process(delta: float) -> void:
 			ammo_label.add_theme_color_override("font_color", Color(1, 0.35, 0.3) if int(a[0]) <= int(w["mag"]) / 5 else Color.WHITE)
 			if p.is_reloading():
 				weapon_label.text = "%s – przeładowanie..." % w["name"]
+		inv_label.text = _inventory_text(p)
 		_update_crosshair(p, w)
-		crosshair.visible = p.alive and not game.ui_blocking
+		crosshair.visible = p.alive and not game.ui_blocking and not p.is_scoped() and w["type"] != "sniper"
+		scope.visible = p.alive and p.is_scoped()
+		# Oślepienie.
+		var fl := p.flash_amount()
+		blind_white.color.a = clampf(fl * 1.15, 0.0, 1.0) if fl > 0.0 else 0.0
+		blind_image.modulate.a = clampf(fl * 0.7, 0.0, 0.7)
+		# Kamera w dymie.
+		var dens := 0.0
+		if p.camera and p.alive:
+			dens = game.grenades.smoke_density(p.camera.global_position)
+		smoke_fog.color.a = dens * 0.97
 	else:
 		crosshair.visible = false
+		scope.visible = false
+	crosshair.hit_alpha = move_toward(crosshair.hit_alpha, 0.0, delta * 4.0)
 
 	# Komunikaty i efekty.
 	if _center_time > 0.0:
@@ -370,6 +545,10 @@ func _process(delta: float) -> void:
 		var alpha := clampf(_center_time / 0.5, 0.0, 1.0)
 		center_label.modulate.a = alpha
 		sub_label.modulate.a = alpha
+	_money_popup_t = maxf(_money_popup_t - delta, 0.0)
+	money_popup.modulate.a = clampf(_money_popup_t / 0.6, 0.0, 1.0)
+	_notice_t = maxf(_notice_t - delta, 0.0)
+	notice_label.modulate.a = clampf(_notice_t / 0.4, 0.0, 1.0)
 	_flash_alpha = move_toward(_flash_alpha, 0.0, delta * 0.9)
 	flash.color.a = _flash_alpha
 	if damage_indicator.alpha > 0.0:
@@ -392,27 +571,51 @@ func _process(delta: float) -> void:
 			_fill_scoreboard()
 
 
+func _inventory_text(p: Player) -> String:
+	var lines := PackedStringArray()
+	var names := {1: "1", 2: "2", 3: "3"}
+	for slot in [1, 2, 3]:
+		if p.inventory.has(slot):
+			var id: String = p.inventory[slot]
+			var mark := "> " if p.current_slot == slot else ""
+			lines.append("%s%s  %s" % [mark, WeaponData.get_weapon(id)["name"], names[slot]])
+	if p.total_nades() > 0:
+		var parts := PackedStringArray()
+		for n in WeaponData.NADES:
+			var c := p.nade_count(n)
+			if c > 0:
+				var short: String = {"he": "HE", "flash": "Błysk", "smoke": "Dym"}[n]
+				parts.append(short + (" ×%d" % c if c > 1 else ""))
+		var mark := "> " if p.current_slot == WeaponData.SLOT_NADE else ""
+		lines.append("%s%s  4" % [mark, ", ".join(parts)])
+	return "\n".join(lines)
+
+
 func _update_crosshair(p: Player, w: Dictionary) -> void:
 	crosshair.color = Settings.crosshair_color
-	if w["type"] == "knife":
+	crosshair.style = Settings.crosshair_style
+	var scale := Settings.crosshair_size
+	if w["type"] == "knife" or w["type"] == "grenade":
 		crosshair.dot = false
-		crosshair.gap = 4.0
-		crosshair.length = 5.0
+		crosshair.gap = 4.0 * scale
+		crosshair.length = 5.0 * scale
 		crosshair.queue_redraw()
 		return
 	crosshair.dot = false
 	var inacc := p.current_inaccuracy()
 	var vh := get_viewport().get_visible_rect().size.y
 	var px := tan(deg_to_rad(inacc)) * (vh * 0.5) / tan(deg_to_rad(Player.FOV * 0.5))
-	crosshair.gap = clampf(3.0 + px * 0.6, 3.0, 60.0)
-	crosshair.length = 8.0
+	if Settings.crosshair_static:
+		px = 0.0
+	crosshair.gap = clampf(3.0 * scale + px * 0.6, 2.0, 60.0)
+	crosshair.length = 8.0 * scale
 	crosshair.queue_redraw()
 
 
 func _fill_scoreboard() -> void:
 	for c in score_grid.get_children():
 		c.queue_free()
-	var headers := ["Gracz", "Rundy", "Zabójstwa", "Śmierci", "% w głowę", "Obr./rundę", "Ping"]
+	var headers := ["Gracz", "Rundy", "Zabójstwa", "Śmierci", "% w głowę", "Obr./rundę", "Pieniądze", "Ping"]
 	for h in headers:
 		score_grid.add_child(UITheme.label(h, 18, UITheme.DIM))
 	var ids: Array = game.players.keys()
@@ -423,12 +626,14 @@ func _fill_scoreboard() -> void:
 		var kills := int(st.get("kills", 0))
 		var rounds := maxi(int(st.get("rounds", 0)), 1)
 		var col := UITheme.ACCENT if pl == game.local_player else UITheme.TEXT
-		score_grid.add_child(UITheme.label(pl.display_name, 22, col))
+		score_grid.add_child(UITheme.label(("CT  " if pl.team == 0 else "TT  ") + pl.display_name, 22, col))
 		score_grid.add_child(UITheme.label(str(game.scores.get(id, 0)), 22, col))
 		score_grid.add_child(UITheme.label(str(kills), 22, col))
 		score_grid.add_child(UITheme.label(str(int(st.get("deaths", 0))), 22, col))
 		score_grid.add_child(UITheme.label("%d%%" % (0 if kills == 0 else int(100.0 * int(st.get("hs", 0)) / kills)), 22, col))
 		score_grid.add_child(UITheme.label(str(int(float(st.get("damage", 0)) / rounds)), 22, col))
+		# Jak w CS: pieniędzy przeciwnika nie widać.
+		score_grid.add_child(UITheme.label("$%d" % game.get_money(id) if pl == game.local_player else "?", 22, col))
 		var ping := "—"
 		if pl.is_bot:
 			ping = "BOT"

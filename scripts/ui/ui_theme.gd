@@ -168,6 +168,60 @@ static func settings_box() -> VBoxContainer:
 		Settings.save_settings())
 	box.add_child(vs)
 
+	# Celownik: wygląd, kolor, wielkość.
+	var ch_row := HBoxContainer.new()
+	ch_row.add_theme_constant_override("separation", 12)
+	var ch_label := label("Celownik:", 20)
+	ch_label.custom_minimum_size.x = 300
+	ch_row.add_child(ch_label)
+	var style := OptionButton.new()
+	for s in ["krzyżyk", "krzyżyk z kropką", "kropka"]:
+		style.add_item(s)
+	style.selected = Settings.crosshair_style
+	style.item_selected.connect(func(i: int):
+		Settings.crosshair_style = i
+		Settings.save_settings())
+	ch_row.add_child(style)
+	var color := OptionButton.new()
+	var sel := 0
+	for i in Settings.CROSSHAIR_COLORS.size():
+		var entry: Array = Settings.CROSSHAIR_COLORS[i]
+		color.add_item(entry[0])
+		if (entry[1] as Color).is_equal_approx(Settings.crosshair_color):
+			sel = i
+	color.selected = sel
+	color.item_selected.connect(func(i: int):
+		Settings.crosshair_color = Settings.CROSSHAIR_COLORS[i][1]
+		Settings.save_settings())
+	ch_row.add_child(color)
+	box.add_child(ch_row)
+
+	var size_row := HBoxContainer.new()
+	size_row.add_theme_constant_override("separation", 12)
+	var size_label := label("Wielkość celownika:", 20)
+	size_label.custom_minimum_size.x = 300
+	size_row.add_child(size_label)
+	var size_slider := HSlider.new()
+	size_slider.min_value = 0.5
+	size_slider.max_value = 2.5
+	size_slider.step = 0.05
+	size_slider.value = Settings.crosshair_size
+	size_slider.custom_minimum_size = Vector2(260, 30)
+	size_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	size_slider.value_changed.connect(func(v: float):
+		Settings.crosshair_size = v
+		Settings.save_settings())
+	size_row.add_child(size_slider)
+	box.add_child(size_row)
+
+	var stat := CheckBox.new()
+	stat.text = "Celownik się nie rozszerza (statyczny)"
+	stat.button_pressed = Settings.crosshair_static
+	stat.toggled.connect(func(on: bool):
+		Settings.crosshair_static = on
+		Settings.save_settings())
+	box.add_child(stat)
+
 	var hint := label("Wskazówka: jeśli w CS masz czułość np. 1.8, wpisz tu 1.8 i naciśnij Enter.", 17, DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = 640

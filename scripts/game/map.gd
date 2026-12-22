@@ -10,8 +10,11 @@ var spawns := {
 	0: [[Vector3(-21, 0, -1.5), -PI / 2], [Vector3(-21, 0, 1.5), -PI / 2], [Vector3(-22.5, 0, 0), -PI / 2]],
 	1: [[Vector3(21, 0, 1.5), PI / 2], [Vector3(21, 0, -1.5), PI / 2], [Vector3(22.5, 0, 0), PI / 2]],
 }
-## Pozycje dla bota w trybie treningu (strona 1).
-var bot_spots := [Vector3(19, 0, 0), Vector3(14, 0, -8), Vector3(9, 0, 8.5), Vector3(16, 0, 7)]
+## Pozycje dla bota w trybie treningu (dla każdej strony; strona 0 to odbicie strony 1).
+var bot_spots := {
+	0: [Vector3(-19, 0, 0), Vector3(-14, 0, 8), Vector3(-9, 0, -8.5), Vector3(-16, 0, -7)],
+	1: [Vector3(19, 0, 0), Vector3(14, 0, -8), Vector3(9, 0, 8.5), Vector3(16, 0, 7)],
+}
 ## Pozycje do automatycznego testu (przeciwnicy widzą się od razu).
 var test_spawns := {0: [Vector3(-14, 0, -7), -PI / 2], 1: [Vector3(14, 0, -7), PI / 2]}
 

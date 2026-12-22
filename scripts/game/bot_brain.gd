@@ -1,7 +1,8 @@
 class_name BotBrain
 extends RefCounted
-## Prosty bot do treningu (i do automatycznych testów): pilnuje pozycji, chodzi na boki,
-## a gdy zobaczy przeciwnika, zatrzymuje się, celuje i strzela krótkimi seriami.
+## Bot do treningu (i do automatycznych testów): kupuje broń jak gracz w CS (pełny zakup,
+## wymuszony zakup albo oszczędzanie), pilnuje pozycji, chodzi na boki, a gdy zobaczy przeciwnika,
+## zatrzymuje się, celuje i strzela krótkimi seriami. Dym zasłania mu widok, a błysk oślepia.
 
 var player: Player
 var game: Node
@@ -21,6 +22,8 @@ var _err_timer := 0.0
 var _crouch_timer := 0.0
 var _crouching := false
 var _tap_toggle := false
+var _buy_delay := 0.5
+var _bought := false
 
 
 func _init(p: Player, g: Node, difficulty := 0) -> void:
@@ -49,22 +52,64 @@ func reset(at: Vector3) -> void:
 	_seen_time = 0.0
 	_burst = 0.0
 	_pause = 0.0
+	_bought = false
+	_buy_delay = randf_range(0.15, 0.45)
+
+
+## Zakupy na początku rundy: karabin i pancerz, gdy stać; inaczej Desert Eagle z kamizelką albo oszczędzanie.
+func _do_shopping() -> void:
+	_bought = true
+	var money: int = game.get_money(player.peer_id)
+	var items := []
+	var rifle := "ak47" if player.team == WeaponData.TEAM_T else "m4a4"
+	var rifle_price := int(WeaponData.get_weapon(rifle)["price"])
+	var has_primary := player.inventory.has(WeaponData.SLOT_PRIMARY)
+	var budget := money
+	if not has_primary and budget >= rifle_price + 650:
+		if budget >= 4750 + 1000 and randf() < 0.3:
+			items.append("awp")
+			budget -= 4750
+		else:
+			items.append(rifle)
+			budget -= rifle_price
+	elif not has_primary and game.round_number > 1 and budget >= 1350 and randf() < 0.6:
+		items.append("deagle")
+		budget -= 700
+	if player.armor < 100 or not player.helmet:
+		var full := Economy.price_for(player, "vesthelm")
+		if budget >= full and (has_primary or not items.is_empty() or budget >= 2000):
+			items.append("vesthelm")
+			budget -= full
+		elif player.armor < 100 and budget >= 650:
+			items.append("vest")
+			budget -= 650
+	for it in items:
+		game.request_buy(player.peer_id, it)
 
 
 func think(delta: float, input) -> void:
 	if not player.alive:
 		return
+	if not _bought:
+		_buy_delay -= delta
+		if _buy_delay <= 0.0:
+			_do_shopping()
 	var target: Player = game.get_opponent(player.peer_id)
 	var sees := false
 	var aim_point := Vector3.ZERO
 	if target and target.alive:
 		aim_point = target.get_head_position() if aim_head else target.get_chest_position()
 		sees = _line_of_sight(player.get_eye_position(), target.get_head_position())
+	# Oślepiony bot nic nie widzi.
+	if player.flash_amount() > 0.35:
+		sees = false
 
-	if player.weapon_id != "ak47" and player.inventory.has(WeaponData.SLOT_PRIMARY):
-		input.slot = WeaponData.SLOT_PRIMARY
+	var best := player.best_slot()
+	if player.current_slot != best and not player.is_reloading():
+		input.slot = best
+	var w := WeaponData.get_weapon(player.weapon_id)
 	var a: Array = player.get_ammo()
-	if int(a[0]) == 0 and int(a[1]) > 0 and not player.is_reloading():
+	if w["type"] != "knife" and int(a[0]) == 0 and int(a[1]) > 0 and not player.is_reloading():
 		input.reload = true
 
 	if not sees:
@@ -78,10 +123,16 @@ func think(delta: float, input) -> void:
 			_strafe_dir = 1.0
 		input.move = Vector2(_strafe_dir, 0)
 		input.walk = true
+		if player.flash_amount() > 0.35:
+			# Po oślepieniu cofa się i kuca.
+			input.move = Vector2(_strafe_dir, 1.0)
+			input.crouch = true
 		if target and target.alive:
 			_turn_towards(target.get_chest_position(), delta * 0.5, Vector2.ZERO)
-		if int(a[0]) < 10 and int(a[1]) > 0 and not player.is_reloading():
+		if w["type"] != "knife" and int(a[0]) < int(w.get("mag", 0)) / 3 and int(a[1]) > 0 and not player.is_reloading():
 			input.reload = true
+		if player.is_scoped() and randf() < 0.01:
+			input.zoom = true
 		return
 
 	_seen_time += delta
@@ -98,8 +149,11 @@ func think(delta: float, input) -> void:
 	_crouch_timer -= delta
 	if _crouch_timer <= 0.0:
 		_crouch_timer = randf_range(1.0, 2.5)
-		_crouching = randf() < 0.3
+		_crouching = randf() < 0.3 and w["type"] != "sniper"
 	input.crouch = _crouching
+	if w["type"] == "sniper" and not player.is_scoped() and Time.get_ticks_msec() / 1000.0 >= player.next_attack_time:
+		input.zoom = true
+		return
 	if _seen_time < reaction or not aligned:
 		return
 	var speed := Vector2(player.velocity.x, player.velocity.z).length()
@@ -113,7 +167,7 @@ func think(delta: float, input) -> void:
 		_burst = 0.0
 		_pause = randf_range(0.2, 0.45)
 		return
-	if WeaponData.get_weapon(player.weapon_id)["auto"]:
+	if w.get("auto", false):
 		input.fire = true
 	else:
 		_tap_toggle = not _tap_toggle
@@ -136,4 +190,6 @@ func _turn_towards(point: Vector3, delta: float, err_deg: Vector2) -> bool:
 func _line_of_sight(from: Vector3, to: Vector3) -> bool:
 	var space := player.get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(from, to, Player.LAYER_WORLD)
-	return space.intersect_ray(q).is_empty()
+	if not space.intersect_ray(q).is_empty():
+		return false
+	return not game.grenades.blocks_sight(from, to)

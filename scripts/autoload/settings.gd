@@ -12,6 +12,16 @@ var fullscreen := true
 var vsync := true
 var player_name := ""
 var crosshair_color := Color(0.2, 1.0, 0.35)
+## 0 = krzyżyk, 1 = krzyżyk z kropką, 2 = sama kropka.
+var crosshair_style := 0
+var crosshair_size := 1.0
+## Celownik nie rozszerza się przy ruchu i strzelaniu (jak cl_crosshairstyle 4 w CS).
+var crosshair_static := false
+
+const CROSSHAIR_COLORS := [
+	["zielony", Color(0.2, 1.0, 0.35)], ["żółty", Color(1.0, 0.92, 0.2)], ["błękitny", Color(0.3, 0.9, 1.0)],
+	["biały", Color(1, 1, 1)], ["różowy", Color(1.0, 0.4, 0.85)], ["czerwony", Color(1.0, 0.25, 0.2)],
+]
 
 
 func _ready() -> void:
@@ -33,6 +43,8 @@ func _setup_input() -> void:
 	_bind_key("slot_1", KEY_1)
 	_bind_key("slot_2", KEY_2)
 	_bind_key("slot_3", KEY_3)
+	_bind_key("slot_4", KEY_4)
+	_bind_key("buy_menu", KEY_B)
 	_bind_key("last_weapon", KEY_Q)
 	_bind_key("inspect", KEY_F)
 	_bind_key("scoreboard", KEY_TAB)
@@ -79,6 +91,9 @@ func load_settings() -> void:
 	vsync = bool(cfg.get_value("video", "vsync", vsync))
 	player_name = str(cfg.get_value("player", "name", player_name))
 	crosshair_color = cfg.get_value("video", "crosshair_color", crosshair_color)
+	crosshair_style = clampi(int(cfg.get_value("video", "crosshair_style", crosshair_style)), 0, 2)
+	crosshair_size = clampf(float(cfg.get_value("video", "crosshair_size", crosshair_size)), 0.5, 2.5)
+	crosshair_static = bool(cfg.get_value("video", "crosshair_static", crosshair_static))
 
 
 func save_settings() -> void:
@@ -88,6 +103,9 @@ func save_settings() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "crosshair_color", crosshair_color)
+	cfg.set_value("video", "crosshair_style", crosshair_style)
+	cfg.set_value("video", "crosshair_size", crosshair_size)
+	cfg.set_value("video", "crosshair_static", crosshair_static)
 	cfg.set_value("player", "name", player_name)
 	cfg.save(PATH)
 

@@ -4,20 +4,35 @@ extends Node3D
 ## Warstwy: kołysanie/odrzut (liczone w kodzie) -> animacja z klatek kluczowych -> broń i dłonie.
 ## Przedramiona dopasowują się same do dłoni (odwrotna kinematyka), więc ręce zawsze trzymają broń.
 ## Animacje: wyciąganie, strzał, przeładowanie (z wyjęciem magazynka i przeładowaniem zamka),
-## oglądanie broni (F), ciosy karambitem i obrót karambitu na palcu.
+## przeładowanie zamka AWP prawą dłonią, rzut granatem, oglądanie broni (F), ciosy karambitem.
 
 ## Cały model jest pomniejszony i bliżej kamery, żeby nie wchodził w ściany.
 const SCALE := 0.35
 
 ## pos/rot – ułożenie broni, sh_r/sh_l – barki (w realnej odległości od oczu), pole_* – w którą stronę
-## wychodzą łokcie, inspect – długość oglądania broni (s).
+## wychodzą łokcie, inspect – długość oglądania broni (s), lh_free – wolna lewa dłoń przy nożu
+## [środek dłoni, kierunek wnętrza dłoni, kierunek do nadgarstka] w układzie widoku.
 const RIGS := {
 	"ak47": {"pos": Vector3(0.175, -0.115, -0.52), "rot": Vector3(-1.0, 3.5, 6.0), "inspect": 4.2,
 		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(0.0, -0.5, -0.3), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"m4a4": {"pos": Vector3(0.175, -0.12, -0.52), "rot": Vector3(-1.0, 3.5, 5.0), "inspect": 4.2,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(0.0, -0.5, -0.3), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"awp": {"pos": Vector3(0.235, -0.165, -0.5), "rot": Vector3(-1.0, 2.0, 4.0), "inspect": 4.2,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(0.0, -0.5, -0.3), "pole_l": Vector3(-1.0, -1.0, 0.0)},
 	"p2000": {"pos": Vector3(0.1, -0.095, -0.33), "rot": Vector3(-3.0, 4.0, 0.0), "inspect": 3.4,
 		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(-0.1, -0.45, -0.15), "pole_l": Vector3(-1.0, -1.0, 0.0)},
-	"knife": {"pos": Vector3(0.165, -0.165, -0.38), "rot": Vector3(22.0, -4.0, 92.0), "inspect": 4.4},
+	"glock": {"pos": Vector3(0.1, -0.095, -0.33), "rot": Vector3(-3.0, 4.0, 0.0), "inspect": 3.4,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(-0.1, -0.45, -0.15), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"deagle": {"pos": Vector3(0.1, -0.1, -0.32), "rot": Vector3(-3.0, 4.0, 0.0), "inspect": 3.4,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(-0.1, -0.45, -0.15), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"he": {"pos": Vector3(0.135, -0.125, -0.31), "rot": Vector3(5.0, -15.0, -8.0), "inspect": 2.0,
+		"sh_r": Vector3(0.2, -0.27, 0.08), "pole_r": Vector3(1.0, -0.8, 0.2), "sh_l": Vector3(-0.15, -0.45, -0.05), "pole_l": Vector3(-1.0, -1.0, 0.0)},
+	"knife": {"pos": Vector3(0.125, -0.075, -0.34), "rot": Vector3(65.5, 37.2, 113.9), "inspect": 2.6,
+		"lh_free": [Vector3(-0.12, -0.1, -0.36), Vector3(0.0, -0.5, -0.85), Vector3(-0.8, -0.2, 0.55)],
+		"sh_l": Vector3(-0.22, -0.42, 0.06), "pole_l": Vector3(-1.0, -0.8, 0.2)},
 }
+## Bronie, które korzystają z ułożenia i animacji innej broni (gdy nie mają własnych).
+const BASE := {"glock": "p2000", "deagle": "p2000", "m4a4": "ak47", "awp": "ak47", "flash": "he", "smoke": "he"}
 ## Barki (w układzie widoku). Ramię i przedramię dopasowują się do dłoni.
 const SHOULDER_R := Vector3(0.22, -0.42, 0.06)
 const SHOULDER_L := Vector3(-0.2, -0.44, 0.02)
@@ -34,8 +49,10 @@ const VM_FOV := 54.0
 ## Klatki kluczowe: tor -> płaska lista [czas, x, y, z, czas, x, y, z, ...] (czas 0..1).
 ## gp/gr – przesunięcie/obrót broni, lw – waga chwytu lewej dłoni (x: magazynek, y: zamek),
 ## lp/lr – przesunięcie/obrót lewej dłoni, mp – magazynek, s_mag – (przyczepiony do dłoni, ukryty),
-## bp – zamek/suwadło, kr – obrót karambitu na palcu, fc – rozluźnienie palców (x: prawa, y: lewa),
-## ev – dźwięki [czas, nazwa].
+## bp – zamek/suwadło, br – obrót zamka AWP, rw/rp – prawa dłoń na zamku AWP (waga, przesunięcie),
+## kr/kp – obrót/przesunięcie karambitu na palcu, fp – wolna lewa dłoń przy nożu,
+## fc – rozluźnienie palców (x: prawa, y: lewa), s_nade – granat (ukryty po rzucie),
+## s_pin – zawleczka w lewej dłoni, ev – dźwięki [czas, nazwa], hold – animacja zatrzymuje się na końcu.
 const ANIMS := {
 	"ak47": {
 		"draw": {
@@ -88,6 +105,44 @@ const ANIMS := {
 			"ev": [0.04, "cloth", 0.5, "cloth", 0.92, "cloth"],
 		},
 	},
+	"awp": {
+		"draw": {
+			"gp": [0, 0.03, -0.25, 0.1, 0.55, -0.01, 0.01, 0, 1, 0, 0, 0],
+			"gr": [0, -40, 8, -15, 0.55, 3, -2, 2, 1, 0, 0, 0],
+			"lp": [0, -0.06, -0.15, 0.08, 0.6, 0, 0, 0, 1, 0, 0, 0],
+			"ev": [0.03, "draw"],
+		},
+		"bolt": {
+			# Po strzale: prawa dłoń puszcza chwyt, unosi rączkę zamka, cofa ją, dosyła i wraca.
+			"gp": [0, 0, 0, 0, 0.18, 0, 0, 0, 0.32, -0.07, 0.05, 0.03, 0.72, -0.07, 0.05, 0.03, 0.88, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.18, 0, 0, 0, 0.32, 4, -8, 18, 0.72, 4, -8, 18, 0.88, 0, 0, 0],
+			"rw": [0, 0, 0, 0, 0.16, 0, 0, 0, 0.28, 1, 0, 0, 0.74, 1, 0, 0, 0.86, 0, 0, 0],
+			"rp": [0, 0, 0, 0, 0.16, 0, 0, 0, 0.22, 0.045, 0.04, 0.0, 0.28, 0, 0, 0, 0.74, 0, 0, 0, 0.8, 0.045, 0.04, 0.0, 0.86, 0, 0, 0],
+			"br": [0, 0, 0, 0, 0.3, 0, 0, 0, 0.37, 0, 0, 62, 0.62, 0, 0, 62, 0.69, 0, 0, 0],
+			"bp": [0, 0, 0, 0, 0.38, 0, 0, 0, 0.47, 0, 0, 0.1, 0.53, 0, 0, 0.1, 0.61, 0, 0, 0],
+			"fc": [0, 0, 0, 0, 0.15, 0.6, 0, 0, 0.26, 0, 0, 0, 0.75, 0, 0, 0, 0.8, 0.6, 0, 0, 0.88, 0, 0, 0],
+			"ev": [0.34, "awp_bolt_up", 0.46, "awp_bolt_back", 0.6, "awp_bolt_fwd"],
+		},
+		"reload": {
+			# Lewa dłoń wymienia magazynek, potem prawa przeładowuje zamek.
+			"gp": [0, 0, 0, 0, 0.1, -0.02, 0.025, 0.02, 0.5, -0.025, 0.03, 0.02, 0.6, -0.04, 0.035, 0.02, 0.68, -0.07, 0.05, 0.03,
+				0.94, -0.07, 0.05, 0.03, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.1, 6, 5, -20, 0.5, 7, 6, -22, 0.6, 4, 0, 0, 0.68, 4, -8, 18, 0.94, 4, -8, 18, 1, 0, 0, 0],
+			"lw": [0, 0, 0, 0, 0.05, 0, 0, 0, 0.145, 1, 0, 0, 0.555, 1, 0, 0, 0.66, 0, 0, 0],
+			"lp": [0, 0, 0, 0, 0.04, 0, -0.012, 0, 0.07, -0.01, -0.045, 0.0, 0.1, -0.045, -0.085, 0.02, 0.13, -0.02, -0.03, 0.0, 0.145, 0, 0, 0,
+				0.2, 0, -0.012, 0, 0.24, 0, -0.035, 0, 0.32, 0.01, -0.26, 0.05, 0.42, 0.01, -0.28, 0.05, 0.48, 0, -0.06, 0, 0.52, 0, -0.02, 0,
+				0.555, 0, 0, 0, 0.58, -0.02, -0.04, 0, 0.6, -0.045, -0.085, 0.02, 0.63, -0.012, -0.035, 0, 0.65, 0, -0.01, 0, 0.67, 0, 0, 0],
+			"s_mag": [0, 0, 0, 0, 0.135, 0, 0, 0, 0.145, 1, 0, 0, 0.28, 1, 0, 0, 0.29, 1, 1, 0, 0.4, 1, 1, 0, 0.41, 1, 0, 0,
+				0.555, 1, 0, 0, 0.565, 0, 0, 0],
+			"rw": [0, 0, 0, 0, 0.66, 0, 0, 0, 0.72, 1, 0, 0, 0.92, 1, 0, 0, 0.98, 0, 0, 0],
+			"rp": [0, 0, 0, 0, 0.66, 0, 0, 0, 0.69, 0.045, 0.04, 0, 0.72, 0, 0, 0, 0.92, 0, 0, 0, 0.95, 0.045, 0.04, 0, 0.98, 0, 0, 0],
+			"br": [0, 0, 0, 0, 0.72, 0, 0, 0, 0.76, 0, 0, 62, 0.88, 0, 0, 62, 0.92, 0, 0, 0],
+			"bp": [0, 0, 0, 0, 0.76, 0, 0, 0, 0.81, 0, 0, 0.1, 0.84, 0, 0, 0.1, 0.88, 0, 0, 0],
+			"fc": [0, 0, 0, 0, 0.04, 0, 0, 0, 0.065, 0, 0.85, 0, 0.13, 0, 0.75, 0, 0.15, 0, 0, 0, 0.555, 0, 0, 0, 0.58, 0, 0.85, 0,
+				0.64, 0, 0.7, 0, 0.66, 0.6, 0.2, 0, 0.68, 0.6, 0, 0, 0.72, 0, 0, 0, 0.92, 0, 0, 0, 0.95, 0.5, 0, 0, 0.99, 0, 0, 0],
+			"ev": [0.04, "reload_out", 0.55, "reload_in", 0.75, "awp_bolt_up", 0.8, "awp_bolt_back", 0.87, "awp_bolt_fwd"],
+		},
+	},
 	"p2000": {
 		"draw": {
 			"gp": [0, 0.03, -0.16, 0.06, 0.5, 0, 0.008, 0, 1, 0, 0, 0],
@@ -96,18 +151,24 @@ const ANIMS := {
 			"ev": [0.02, "draw"],
 		},
 		"reload": {
+			# Stary magazynek wypada, lewa dłoń wsuwa nowy, potem chwyta zamek od góry (palce po prawej,
+			# kciuk po lewej), przeciąga go do tyłu i puszcza – zamek sam wraca do przodu.
 			"gp": [0, 0, 0, 0, 0.08, -0.01, -0.01, 0.02, 0.6, -0.01, -0.015, 0.02, 0.66, -0.008, -0.006, 0.018,
-				0.74, 0, 0, 0.01, 0.84, 0, -0.006, 0.012, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.08, 4, 10, 22, 0.3, 6, 12, 26, 0.6, 6, 10, 24, 0.68, 3, 8, 20, 0.74, -2, -6, -10,
-				0.84, -3, -8, -14, 0.92, 0, 0, 0, 1, 0, 0, 0],
+				0.72, -0.012, 0.004, 0.012, 0.88, -0.012, 0.004, 0.012, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.08, 4, 10, 22, 0.3, 6, 12, 26, 0.6, 6, 10, 24, 0.66, 4, 6, 14, 0.74, 8, -10, 16,
+				0.86, 8, -10, 16, 0.94, 0, 0, 0, 1, 0, 0, 0],
 			"mp": [0, 0, 0, 0, 0.1, 0, 0, 0, 0.2, 0, -0.3, 0.075, 0.45, 0, -0.3, 0.075, 0.46, 0, 0, 0],
 			"s_mag": [0, 0, 0, 0, 0.2, 0, 1, 0, 0.46, 1, 0, 0, 0.68, 0, 0, 0],
-			"lw": [0, 0, 0, 0, 0.12, 0, 0, 0, 0.3, 1, 0, 0, 0.68, 1, 0, 0, 0.74, 0, 1, 0, 0.86, 0, 1, 0, 0.94, 0, 0, 0],
+			"lw": [0, 0, 0, 0, 0.12, 0, 0, 0, 0.3, 1, 0, 0, 0.66, 1, 0, 0, 0.7, 0, 0, 0, 0.72, 0, 0.35, 0, 0.77, 0, 1, 0,
+				0.84, 0, 1, 0, 0.9, 0, 0.3, 0, 0.95, 0, 0, 0],
 			"lp": [0, 0, 0, 0, 0.12, -0.02, -0.08, 0.03, 0.28, -0.02, -0.3, 0.08, 0.46, 0, -0.3, 0.08, 0.58, 0, -0.06, 0.02,
-				0.64, 0, -0.012, 0.004, 0.68, 0, 0, 0, 0.76, 0, 0, 0, 0.81, 0, 0, 0.026, 0.84, 0, 0.01, 0.03,
-				0.9, 0, 0.01, 0.01, 1, 0, 0, 0],
-			"bp": [0, 0, 0, 0, 0.76, 0, 0, 0, 0.81, 0, 0, 0.026, 0.83, 0, 0, 0],
-			"ev": [0.06, "reload_out", 0.66, "reload_in", 0.81, "bolt_back", 0.83, "bolt_fwd"],
+				0.64, 0, -0.012, 0.004, 0.68, 0, 0, 0, 0.72, -0.055, 0.0, 0.012, 0.75, -0.035, 0.02, 0.006, 0.775, 0, 0.004, 0,
+				0.79, 0, 0, 0, 0.825, 0, 0, 0.032, 0.845, 0, 0.006, 0.042, 0.87, -0.04, 0.02, 0.03, 0.9, -0.06, -0.01, 0.01,
+				0.95, 0, 0, 0],
+			"bp": [0, 0, 0, 0, 0.79, 0, 0, 0, 0.825, 0, 0, 0.032, 0.835, 0, 0, 0.032, 0.85, 0, 0, 0],
+			"fc": [0, 0, 0, 0, 0.66, 0, 0, 0, 0.7, 0, 0.6, 0, 0.76, 0, 0.5, 0, 0.785, 0, 0, 0, 0.835, 0, 0, 0, 0.85, 0, 0.6, 0,
+				0.9, 0, 0.4, 0, 0.95, 0, 0, 0],
+			"ev": [0.06, "reload_out", 0.66, "reload_in", 0.81, "bolt_back", 0.84, "bolt_fwd"],
 		},
 		"inspect": {
 			"gp": [0, 0, 0, 0, 0.12, -0.05, 0.03, 0.06, 0.4, -0.05, 0.035, 0.065, 0.52, -0.07, 0.03, 0.07,
@@ -118,35 +179,76 @@ const ANIMS := {
 			"ev": [0.04, "cloth", 0.52, "cloth"],
 		},
 	},
+	"he": {
+		"draw": {
+			"gp": [0, 0.02, -0.2, 0.05, 0.6, 0, 0.005, 0, 1, 0, 0, 0],
+			"gr": [0, -30, 0, -20, 0.6, 3, 0, 2, 1, 0, 0, 0],
+			"ev": [0.05, "draw"],
+		},
+		"prime": {
+			# Lewa dłoń wyciąga zawleczkę, prawa odchyla granat do rzutu i czeka na puszczenie przycisku.
+			"gp": [0, 0, 0, 0, 0.5, -0.01, 0.01, 0, 1, 0.035, 0.05, 0.05],
+			"gr": [0, 0, 0, 0, 0.5, 2, 0, 4, 1, 22, -6, -12],
+			"lw": [0, 0, 0, 0, 0.42, 0, 1, 0, 1, 0, 1, 0],
+			"lp": [0, 0, 0, 0, 0.3, 0.03, 0.08, 0.0, 0.42, 0, 0, 0, 0.55, 0, 0, 0, 0.75, -0.05, -0.07, -0.02, 1, -0.07, -0.17, -0.06],
+			"fc": [0, 0, 0, 0, 0.3, 0, 0.6, 0, 0.42, 0, 0, 0],
+			"s_pin": [0, 0, 0, 0, 0.55, 0, 0, 0, 0.56, 1, 0, 0],
+			"ev": [0.5, "pin"],
+			"hold": [],
+		},
+		"throw": {
+			"gp": [0, 0.035, 0.05, 0.05, 0.25, -0.03, 0.03, -0.06, 0.4, -0.06, -0.08, -0.04, 1, -0.06, -0.42, 0.0],
+			"gr": [0, 22, -6, -12, 0.25, -30, 4, 10, 0.4, -45, 6, 16, 1, -60, 0, 20],
+			"lw": [0, 0, 1, 0, 1, 0, 1, 0],
+			"lp": [0, -0.07, -0.17, -0.06, 0.5, -0.1, -0.28, 0.0, 1, -0.12, -0.45, 0.05],
+			"s_pin": [0, 1, 0, 0, 1, 1, 0, 0],
+			"s_nade": [0, 0, 0, 0, 0.27, 0, 0, 0, 0.28, 1, 0, 0],
+			"fc": [0, 0, 0, 0, 0.26, 0, 0, 0, 0.32, 0.8, 0, 0],
+			"hold": [],
+		},
+		"inspect": {
+			"gp": [0, 0, 0, 0, 0.2, -0.03, 0.03, 0.02, 0.8, -0.03, 0.03, 0.02, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.2, 10, 30, 15, 0.5, 12, -25, -10, 0.8, 10, 30, 15, 1, 0, 0, 0],
+			"ev": [0.05, "cloth"],
+		},
+	},
 	"knife": {
 		"draw": {
-			"gp": [0, 0.02, -0.18, 0.06, 0.35, 0, 0.01, -0.01, 0.6, 0, 0, 0, 1, 0, 0, 0],
-			"gr": [0, -30, 0, -30, 0.35, 4, 0, 4, 1, 0, 0, 0],
-			"kr": [0, -360, 0, 0, 0.15, -330, 0, 0, 0.55, -12, 0, 0, 0.7, 0, 0, 0],
+			"gp": [0, 0.03, -0.2, 0.05, 0.35, 0, 0.01, 0, 0.6, 0, 0, 0, 1, 0, 0, 0],
+			"gr": [0, -30, 0, -25, 0.35, 4, 0, 4, 1, 0, 0, 0],
+			"kr": [0, -360, 0, 0, 0.1, -340, 0, 0, 0.55, -8, 0, 0, 0.68, 0, 0, 0],
 			"fc": [0, 0.55, 0, 0, 0.55, 0.55, 0, 0, 0.7, 0, 0, 0],
+			"fp": [0, 0, -0.2, 0.05, 0.5, 0, 0, 0, 1, 0, 0, 0],
 			"ev": [0.05, "draw", 0.3, "knife_spin"],
 		},
 		"slash_a": {
-			"gp": [0, 0, 0, 0, 0.12, 0.05, 0.025, 0.03, 0.38, -0.16, 0.02, -0.08, 0.55, -0.2, -0.02, -0.05, 0.8, -0.06, -0.02, 0, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.12, -5, -20, -15, 0.38, 15, 55, 30, 0.55, 20, 65, 40, 0.8, 5, 15, 10, 1, 0, 0, 0],
+			# Szybkie cięcie od dołu do góry w lewo; karambit na chwilę wylatuje poza ekran i wraca od dołu.
+			"gp": [0, 0, 0, 0, 0.12, 0.04, -0.06, 0.01, 0.3, -0.14, 0.05, -0.015, 0.45, -0.6, 0.22, -0.02, 0.6, -0.55, -0.3, 0.0,
+				0.8, 0.02, -0.2, 0.01, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.12, -10, -10, -20, 0.3, 15, 15, 35, 0.45, 25, 25, 60, 0.6, 10, 10, 30, 0.8, -12, 0, -5, 1, 0, 0, 0],
+			"fp": [0, 0, 0, 0, 0.2, 0, -0.02, 0, 0.5, 0.02, -0.04, 0, 1, 0, 0, 0],
 		},
 		"slash_b": {
-			"gp": [0, 0, 0, 0, 0.14, -0.1, 0.04, 0.02, 0.4, 0.08, 0, -0.08, 0.58, 0.1, -0.03, -0.04, 0.82, 0.03, -0.01, 0, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.14, 5, 40, 35, 0.4, 10, -45, -35, 0.58, 12, -55, -40, 0.82, 3, -10, -8, 1, 0, 0, 0],
+			# Cięcie od dołu do góry w prawo (na zmianę z poprzednim).
+			"gp": [0, 0, 0, 0, 0.12, -0.06, -0.06, 0.01, 0.32, 0.1, 0.06, -0.015, 0.45, 0.24, 0.15, -0.02, 0.7, 0.08, -0.12, 0.0,
+				1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.12, -8, 10, 15, 0.32, 20, -15, -35, 0.45, 28, -22, -50, 0.7, -5, -5, -10, 1, 0, 0, 0],
+			"fp": [0, 0, 0, 0, 0.2, 0, -0.02, 0, 0.5, 0.0, -0.03, 0, 1, 0, 0, 0],
 		},
 		"stab": {
-			"gp": [0, 0, 0, 0, 0.25, 0.02, 0.03, 0.04, 0.45, -0.07, -0.06, -0.15, 0.6, -0.08, -0.08, -0.13, 0.85, -0.01, -0.01, 0, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.25, -15, -5, -8, 0.45, 45, 20, 10, 0.6, 50, 22, 12, 0.85, 8, 4, 2, 1, 0, 0, 0],
+			# Mocny cios: zamach w dół, potem hak od dołu do góry przez środek ekranu, powrót od dołu.
+			"gp": [0, 0, 0, 0, 0.22, 0.02, -0.12, 0.03, 0.4, -0.07, 0.06, -0.02, 0.5, -0.11, 0.3, -0.02, 0.68, -0.05, -0.32, 0.0,
+				0.88, 0, -0.06, 0, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.22, -25, 0, -10, 0.4, 30, 10, 20, 0.5, 55, 15, 30, 0.68, -10, 0, 0, 0.88, -4, 0, 0, 1, 0, 0, 0],
+			"fp": [0, 0, 0, 0, 0.25, 0, -0.03, 0, 0.6, 0, -0.05, 0, 1, 0, 0, 0],
 		},
 		"inspect": {
-			# Uniesienie i pochylenie ostrza do kamery, dwa obroty na palcu, potem obrót ostrzem do góry.
-			"gp": [0, 0, 0, 0, 0.1, -0.04, 0.05, 0.02, 0.3, -0.045, 0.055, 0.02, 0.5, -0.04, 0.05, 0.02,
-				0.64, -0.03, 0.02, 0.03, 0.84, -0.032, 0.024, 0.032, 0.95, 0, 0, 0, 1, 0, 0, 0],
-			"gr": [0, 0, 0, 0, 0.1, 35, 0, -8, 0.3, 38, 2, -10, 0.5, 34, 0, -8, 0.64, 24, -24, 52, 0.84, 26, -28, 56,
-				0.95, 0, 0, 0, 1, 0, 0, 0],
-			"kr": [0, 0, 0, 0, 0.12, 0, 0, 0, 0.32, 360, 0, 0, 0.5, 720, 0, 0, 1, 720, 0, 0],
-			"fc": [0, 0, 0, 0, 0.1, 0, 0, 0, 0.14, 0.55, 0, 0, 0.48, 0.55, 0, 0, 0.54, 0, 0, 0],
-			"ev": [0.14, "knife_spin", 0.33, "knife_spin", 0.58, "cloth"],
+			# Szybkie obroty na palcu, potem obrócenie pięści, żeby pokazać ostrze.
+			"gp": [0, 0, 0, 0, 0.08, -0.02, 0.03, 0, 0.45, -0.02, 0.03, 0, 0.55, -0.04, 0.02, 0.02, 0.85, -0.04, 0.02, 0.02, 1, 0, 0, 0],
+			"gr": [0, 0, 0, 0, 0.08, 5, 0, 5, 0.45, 5, 0, 5, 0.55, -18, -32, -22, 0.85, -20, -36, -25, 1, 0, 0, 0],
+			"kr": [0, 0, 0, 0, 0.1, 0, 0, 0, 0.45, 1080, 0, 0, 1, 1080, 0, 0],
+			"fc": [0, 0, 0, 0, 0.08, 0, 0, 0, 0.11, 0.55, 0, 0, 0.42, 0.55, 0, 0, 0.47, 0, 0, 0],
+			"ev": [0.12, "knife_spin", 0.24, "knife_spin", 0.36, "knife_spin", 0.55, "cloth"],
 		},
 	},
 }
@@ -156,6 +258,8 @@ var model: Node3D
 var mag: Node3D
 var mag_rest := Transform3D.IDENTITY
 var bolt: Node3D
+var pin: Node3D
+var pin_rest := Transform3D.IDENTITY
 var flash: MeshInstance3D
 var sleeve_color := Color(0.2, 0.25, 0.35)
 var glove_mat_id := "glove_ct"
@@ -172,11 +276,16 @@ var _rhand: HandModel
 var _lhand: HandModel
 var _arms := {}
 var _rh := Transform3D.IDENTITY
+var _rh_bolt := Transform3D.IDENTITY
+var _has_rbolt := false
 var _lh := Transform3D.IDENTITY
 var _lh_mag := Transform3D.IDENTITY
 var _lh_bolt := Transform3D.IDENTITY
+var _lh_free := Transform3D.IDENTITY
 var _has_left := false
+var _free_left := false
 var _pose_r := "rifle_grip"
+var _pose_rbolt := "rifle_grip"
 var _pose_l := "handguard"
 var _pose_bolt := "pinch"
 var _mag_axis := Vector3.DOWN
@@ -247,6 +356,12 @@ func _ready() -> void:
 	_use_vm_fov(self)
 
 
+static func rig_for(id: String) -> Dictionary:
+	if RIGS.has(id):
+		return RIGS[id]
+	return RIGS.get(BASE.get(id, "knife"), RIGS["knife"])
+
+
 func set_weapon(id: String, draw_time: float) -> void:
 	weapon_id = id
 	if model:
@@ -254,11 +369,14 @@ func set_weapon(id: String, draw_time: float) -> void:
 	model = WeaponModels.build(id)
 	_grip_node.add_child(model)
 	_rh = model.get_meta("rh")
+	_has_rbolt = model.has_meta("rh_bolt")
+	_rh_bolt = model.get_meta("rh_bolt", _rh)
 	_has_left = model.has_meta("lh")
 	_lh = model.get_meta("lh", Transform3D.IDENTITY)
 	_lh_mag = model.get_meta("lh_mag", _lh)
 	_lh_bolt = model.get_meta("lh_bolt", _lh)
 	_pose_r = model.get_meta("pose_r", "rifle_grip")
+	_pose_rbolt = model.get_meta("pose_rbolt", _pose_r)
 	_pose_l = model.get_meta("pose_l", "handguard")
 	_pose_bolt = model.get_meta("pose_bolt", "pinch")
 	_mag_axis = model.get_meta("mag_axis", Vector3.DOWN)
@@ -266,16 +384,30 @@ func set_weapon(id: String, draw_time: float) -> void:
 	if mag:
 		mag_rest = mag.transform
 	bolt = model.get_node_or_null("Bolt")
+	pin = model.get_node_or_null("Pin")
+	if pin:
+		pin_rest = pin.transform
 	flash = null
-	if id != "knife":
+	if id != "knife" and not WeaponData.is_nade(id):
 		flash = _make_flash()
 		(model.find_child("Muzzle", true, false) as Node3D).add_child(flash)
 	_rhand.set_pose(_pose_r)
-	_lhand.set_pose(_pose_l)
-	_lhand.visible = true
+	rig = rig_for(id).duplicate()
+	# Wolna lewa dłoń (nóż): przypięta do widoku, a nie do broni.
+	_free_left = not _has_left and rig.has("lh_free")
+	var want_parent: Node3D = _free_node if _free_left else _grip_node
+	if _lhand.get_parent() != want_parent:
+		_lhand.get_parent().remove_child(_lhand)
+		want_parent.add_child(_lhand)
+	if _free_left:
+		var f: Array = rig["lh_free"]
+		_lh_free = WeaponModels.hand_at(f[0], f[1], f[2])
+		_lhand.set_pose("loose")
+	else:
+		_lhand.set_pose(_pose_l)
+	_lhand.visible = _has_left or _free_left
 	_set_no_shadows(model)
 	_use_vm_fov(model)
-	rig = (RIGS.get(id, RIGS["knife"]) as Dictionary).duplicate()
 	_sway_node.position = rig["pos"]
 	_grip_node.rotation_degrees = rig["rot"]
 	_play("draw", maxf(draw_time, 0.05) if id != "knife" else maxf(draw_time * 1.6, 0.9))
@@ -333,14 +465,21 @@ func _set_no_shadows(n: Node) -> void:
 
 # --- Klatki kluczowe -----------------------------------------------------------------
 
+## Definicja animacji (z bronią bazową, gdy broń nie ma własnej).
 static func _get_def(id: String, anim_name: String) -> Dictionary:
 	var key := id + "/" + anim_name
 	if _parsed.has(key):
 		return _parsed[key]
+	var src_id := id
+	while not (ANIMS.get(src_id, {}) as Dictionary).has(anim_name) and BASE.has(src_id):
+		src_id = BASE[src_id]
 	var out := {}
-	var src: Dictionary = ANIMS.get(id, {}).get(anim_name, {})
+	var src: Dictionary = ANIMS.get(src_id, {}).get(anim_name, {})
 	for track in src:
 		var flat: Array = src[track]
+		if track == "hold":
+			out[track] = true
+			continue
 		if track == "ev":
 			var evs := []
 			for i in range(0, flat.size(), 2):
@@ -419,8 +558,11 @@ func on_fire(kick: float) -> void:
 	if flash:
 		flash.visible = true
 		flash.rotation.z = randf() * TAU
-		flash.scale = Vector3.ONE * randf_range(0.8, 1.25)
+		flash.scale = Vector3.ONE * randf_range(0.8, 1.25) * (1.5 if weapon_id == "awp" or weapon_id == "deagle" else 1.0)
 		_flash_t = 0.045
+	if weapon_id == "awp":
+		# Przeładowanie zamka po każdym strzale.
+		_play("bolt", float(WeaponData.get_weapon("awp")["cycle"]))
 
 
 func on_reload(duration: float) -> void:
@@ -428,7 +570,7 @@ func on_reload(duration: float) -> void:
 
 
 func cancel_reload() -> void:
-	if _anim == "reload":
+	if _anim == "reload" or _anim == "bolt":
 		_stop_anim()
 	if mag:
 		mag.transform = mag_rest
@@ -441,6 +583,14 @@ func on_knife(kind: int) -> void:
 	else:
 		_swing_side = -_swing_side
 		_play("slash_a" if _swing_side > 0.0 else "slash_b", 0.42)
+
+
+func on_nade_prime() -> void:
+	_play("prime", Player.PIN_TIME + 0.12)
+
+
+func on_nade_throw() -> void:
+	_play("throw", 0.42)
 
 
 func on_inspect() -> void:
@@ -525,15 +675,36 @@ func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> 
 	_anim_node.position = _track("gp", u)
 	_anim_node.rotation_degrees = _track("gr", u)
 
-	# Prawa dłoń i karambit.
+	# Zamek / suwadło (przed dłońmi, bo prawa dłoń AWP trzyma rączkę zamka).
+	if bolt:
+		var back := _track("bp", u).z
+		if weapon_id == "ak47" or weapon_id == "m4a4":
+			back += _bolt_kick * 0.05
+		elif weapon_id == "p2000" or weapon_id == "glock" or weapon_id == "deagle":
+			back += _bolt_kick * (0.03 if weapon_id == "deagle" else 0.022)
+		bolt.position = Vector3(0, 0, back)
+		bolt.rotation_degrees = Vector3(0, 0, _track("br", u).z)
+
+	# Prawa dłoń (przy AWP może przejść na gałkę zamka) i karambit.
 	var fc := _track("fc", u)
-	_rhand.transform = _rh
-	_rhand.blend_pose(_pose_r, _pose_r, 0.0, fc.x)
+	var rw := clampf(_track("rw", u).x, 0.0, 1.0)
+	var rt := _rh
+	if _has_rbolt and bolt and rw > 0.0:
+		rt = _rh.interpolate_with(bolt.transform * _rh_bolt, rw)
+	rt.origin += _track("rp", u)
+	_rhand.transform = rt
+	_rhand.blend_pose(_pose_r, _pose_rbolt, rw, fc.x)
 	if weapon_id == "knife":
 		var kr := _track("kr", u)
 		model.transform = Transform3D(Basis.from_euler(kr * (PI / 180.0)), _track("kp", u))
 	else:
 		model.transform = Transform3D.IDENTITY
+	if WeaponData.is_nade(weapon_id):
+		# Granat znika z dłoni w chwili rzutu.
+		var sn := _track("s_nade", u)
+		for c in model.get_children():
+			if c != pin and c is Node3D:
+				(c as Node3D).visible = sn.x < 0.5
 
 	# Lewa dłoń.
 	if _has_left:
@@ -547,8 +718,13 @@ func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> 
 		var pose_b := "mag" if lw.x >= lw.y else _pose_bolt
 		_lhand.blend_pose(_pose_l, pose_b, maxf(lw.x, lw.y), fc.y)
 		_lhand.visible = true
+	elif _free_left:
+		var ft := _lh_free
+		ft.origin += _track("fp", u)
+		_lhand.transform = ft
+		_lhand.blend_pose("loose", "loose", 0.0, fc.y)
+		_lhand.visible = true
 	else:
-		# Wolna lewa ręka przy karambicie jest poza ekranem.
 		_lhand.visible = false
 
 	# Magazynek.
@@ -560,15 +736,15 @@ func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> 
 			var mp := _track("mp", u)
 			mag.transform = Transform3D(mag_rest.basis, mag_rest.origin + mp)
 		mag.visible = sm.y < 0.5
-	if bolt:
-		var back := _track("bp", u).z
-		if weapon_id == "ak47":
-			back += _bolt_kick * 0.05
-		elif weapon_id == "p2000":
-			back += _bolt_kick * 0.022
-		bolt.position = Vector3(0, 0, back)
+	# Zawleczka granatu w lewej dłoni.
+	if pin:
+		var sp := _track("s_pin", u)
+		if sp.x > 0.5 and _has_left:
+			pin.transform = _lhand.transform * _lh_bolt.affine_inverse() * pin_rest
+		else:
+			pin.transform = pin_rest
 
-	if _anim != "" and _anim_t >= _anim_len:
+	if _anim != "" and _anim_t >= _anim_len and not _anim_def.has("hold"):
 		_stop_anim()
 
 	if _flash_t > 0.0:
@@ -587,6 +763,8 @@ func _play_event(ev: String) -> void:
 			Sfx.play_2d("knife_swing", -20.0, 1.35)
 		"draw":
 			Sfx.play_2d("draw", -12.0)
+		"pin":
+			pass
 		_:
 			Sfx.play_2d(ev, -8.0)
 

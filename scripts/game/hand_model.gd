@@ -40,6 +40,18 @@ const POSES := {
 	"bolt_ak": {"curl": [0.55, 0.62, 0.75, 0.85], "fingers": [[95.0, 77.5, 18.2], [95.0, 41.5, 0.0], [91.0, 81.5, 75.0], [95.0, 32.9, 0.0]],
 		"thumb": [42.0, 5.0, 64.0, 40.0]},
 	"fist": {"curl": [0.96, 1.0, 1.0, 1.0], "thumb": [50.0, 34.0, 34.0]},
+	# Lewa dłoń trzyma zawleczkę: palec wskazujący w pierścieniu, kciuk dociska, reszta zaciśnięta.
+	"pin_pull": {"curl": [0.7, 0.92, 0.98, 1.0], "fingers": [[62.0, 70.0, 40.0], [74.0, 92.0, 58.0], [80.0, 96.0, 60.0], [84.0, 96.0, 60.0]],
+		"thumb": [52.0, 30.0, 28.0, 40.0]},
+	# Granat w prawej dłoni: palce obejmują korpus, kciuk na górze przy zapalniku.
+	"grenade": {"curl": [0.55, 0.6, 0.64, 0.68], "fingers": [[38.0, 42.0, 30.0], [40.0, 46.0, 34.0], [44.0, 50.0, 36.0], [50.0, 54.0, 38.0]],
+		"thumb": [58.0, 34.0, 22.0, 45.0]},
+	# Lewa dłoń na zamku pistoletu od góry: palce po prawej stronie zamka, kciuk po lewej.
+	"slide": {"curl": [0.6, 0.65, 0.68, 0.7], "fingers": [[48.0, 52.0, 26.0], [52.0, 56.0, 28.0], [56.0, 58.0, 30.0], [60.0, 58.0, 30.0]],
+		"thumb": [30.0, 52.0, 8.0, 25.0]},
+	# Prawa dłoń na gałce zamka AWP: kciuk i palec wskazujący chwytają gałkę.
+	"bolt_r": {"curl": [0.5, 0.75, 0.85, 0.9], "fingers": [[42.0, 48.0, 30.0], [62.0, 72.0, 42.0], [78.0, 80.0, 46.0], [86.0, 82.0, 48.0]],
+		"thumb": [40.0, 5.0, 10.0, 30.0]},
 	# Karambit: palec wskazujący w pierścieniu (zostaje zgięty nawet przy obracaniu noża), reszta owija rękojeść.
 	"karambit": {"curl": [0.9, 0.85, 0.87, 0.9], "fingers": [[96.0, 72.0, 44.0], [64.0, 84.0, 52.0], [66.0, 86.0, 54.0], [70.0, 88.0, 56.0]],
 		"thumb": [120.0, 44.0, 36.0, 85.0], "keep_index": true},

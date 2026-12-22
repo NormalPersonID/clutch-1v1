@@ -20,7 +20,7 @@ Przed uruchomieniem włącz Steama i zaloguj się. Znajomi zobaczą na Steamie, 
 3. Host ma dwie możliwości:
    - kliknąć **Zaproś** przy nicku kolegi na liście znajomych (kolega musi mieć już włączoną grę, wtedy zobaczy okienko z przyciskiem **Dołącz**),
    - albo kliknąć **Kopiuj kod** i wysłać kod koledze. Kolega klika **Dołącz do gry (kod)**, wpisuje kod i klika **Dołącz**.
-4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.
+4. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund. Po 7 rundach gracze zamieniają się stronami (CT i TT).
 
 Bez kolegi możesz zagrać przez **Trening z botem**.
 
@@ -32,15 +32,46 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 | Spacja | skok |
 | Ctrl | kucanie |
 | Shift | ciche chodzenie (przeciwnik nie słyszy kroków) |
-| Lewy przycisk myszy | strzał / cios nożem |
-| Prawy przycisk myszy | mocny cios nożem |
+| Lewy przycisk myszy | strzał / cios nożem / rzut granatem (przytrzymaj i puść) |
+| Prawy przycisk myszy | luneta AWP / mocny cios nożem / lekki rzut granatem |
+| B | sklep (przed startem rundy i 15 s po starcie, przy swoim odrodzeniu) |
 | R | przeładowanie |
-| 1 / 2 / 3, kółko myszy | karabin / pistolet / nóż |
+| 1 / 2 / 3 / 4, kółko myszy | karabin / pistolet / nóż / granaty (ponowne 4 zmienia granat) |
 | Q | poprzednia broń |
 | F | obejrzyj broń |
 | TAB | tabela wyników |
-| ESC | menu: czułość myszy (taka sama skala jak w CS), głośność, ekran |
+| ESC | menu: czułość myszy (taka sama skala jak w CS), głośność, ekran, wygląd celownika |
 | Alt+Enter | pełny ekran / okno |
+
+## Co nowego w wersji 0.3
+
+### Sklep i pieniądze (jak w CS:GO)
+- Na start $800 i pistolet. Za wygraną rundę $3250, za przegraną od $1400 (więcej przy kolejnych porażkach, do $3400), za zabójstwo $300 (AWP $100, nóż $1500). Najwyżej $16000.
+- Sklep pod klawiszem **B**: Glock-18 (TT), P2000 (CT), Desert Eagle, AK-47 (TT), M4A4 (CT), AWP, granaty HE, błyskowe i dymne, kamizelka, kamizelka z hełmem.
+- Kto przeżyje rundę, zachowuje broń, granaty i pancerz. Kto zginie, zaczyna od pistoletu.
+- Po 7 rundach zmiana stron, pieniądze od nowa.
+
+### Nowe bronie
+- **M4A4**: szybszy i łatwiejszy w serii niż AK, ale nie zabija jednym strzałem w głowę w hełmie.
+- **AWP**: luneta pod prawym przyciskiem (dwa przybliżenia), zabija jednym strzałem w tułów, po każdym strzale przeładowanie zamka. Bez lunety bardzo niecelne, jak w CS.
+- **Desert Eagle**: strzał w głowę zabija z bliska, duży odrzut.
+- **Glock-18**: domyślny pistolet terrorystów (20 nabojów).
+- Kule przebijają cienkie ściany (słabiej raniąc).
+
+### Granaty
+- **HE**: wybuch do 98 obrażeń, ranią też rzucającego.
+- **Błyskowy**: oślepia każdego, kto patrzy w jego stronę (biały ekran i pisk w uszach).
+- **Dymny**: gęsta zasłona na 18 sekund, bot przez nią nie widzi.
+- Lewy przycisk – rzut daleki, prawy – lekki rzut z dołu. Granaty odbijają się od ścian.
+
+### Wygląd i animacje
+- Karambit: nowe, wąskie ostrze wygięte jak pazur, trzymany jak w CS (pięść, pierścień po lewej, ostrze po prawej, wolna lewa dłoń obok).
+- Karambit: cięcia od dołu do góry (lewy przycisk na chwilę wynosi nóż poza ekran), mocny cios hakiem od dołu, szybsze oglądanie z obrotami na palcu.
+- P2000 (i inne pistolety): po włożeniu magazynka lewa dłoń chwyta zamek od góry i przeładowuje go.
+- AWP: prawa dłoń przeładowuje zamek po każdym strzale.
+- Granaty w dłoni: wyciąganie zawleczki lewą dłonią i rzut.
+- Celownik: wybór wyglądu (krzyżyk, krzyżyk z kropką, kropka), koloru i wielkości, opcja celownika statycznego.
+- Znacznik trafienia przy celowniku, lista wyposażenia, pieniądze w tabeli wyników.
 
 ## Co nowego w wersji 0.2
 
@@ -66,7 +97,7 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 - AK-47, P2000 i nóż ze statystykami wzorowanymi na CS:GO: obrażenia, spadek z odległością, pancerz i hełm, mnożniki trafień (głowa ×4), szybkostrzelność, magazynki, czasy przeładowania, seria AK-47 do opanowania, celność zależna od ruchu.
 - Rundy do 8 wygranych, tabela wyników (zabójstwa, śmierci, % w głowę, obrażenia na rundę, ping), informacja po śmierci.
 
-Plan: etap 2 to sklep z broniami i pieniądze za rundy, etap 3 to prawdziwe modele postaci, animacje i nagrane dźwięki.
+Etap 2 (sklep, pieniądze, nowe bronie i granaty) jest w wersji 0.3.
 
 ## Dla programistów
 
