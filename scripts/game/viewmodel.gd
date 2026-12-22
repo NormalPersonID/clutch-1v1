@@ -31,6 +31,9 @@ const RIGS := {
 		"lh_free": [Vector3(-0.12, -0.1, -0.36), Vector3(0.0, -0.5, -0.85), Vector3(-0.8, -0.2, 0.55)],
 		"sh_l": Vector3(-0.22, -0.42, 0.06), "pole_l": Vector3(-1.0, -0.8, 0.2)},
 }
+## Łuski wyrzucane z okna wyrzutowego: [promień, długość] (w układzie modelu broni).
+const SHELLS := {"ak47": [0.0058, 0.039], "m4a4": [0.0048, 0.045], "awp": [0.0062, 0.068],
+	"p2000": [0.0048, 0.02], "glock": [0.0048, 0.02], "deagle": [0.0064, 0.033]}
 ## Bronie, które korzystają z ułożenia i animacji innej broni (gdy nie mają własnych).
 const BASE := {"glock": "p2000", "deagle": "p2000", "m4a4": "ak47", "awp": "ak47", "flash": "he", "smoke": "he"}
 ## Barki (w układzie widoku). Ramię i przedramię dopasowują się do dłoni.
@@ -305,6 +308,8 @@ var _idle := 0.0
 var _flash_t := 0.0
 var _land := 0.0
 var _swing_side := 1.0
+## Lecące łuski: [węzeł, prędkość, obrót, czas, czy zagrał dźwięk].
+var _shells: Array = []
 
 static var _parsed := {}
 ## Kopie materiałów z własnym polem widzenia (oryginały są wspólne z modelami postaci).
@@ -561,8 +566,56 @@ func on_fire(kick: float) -> void:
 		flash.scale = Vector3.ONE * randf_range(0.8, 1.25) * (1.5 if weapon_id == "awp" or weapon_id == "deagle" else 1.0)
 		_flash_t = 0.045
 	if weapon_id == "awp":
-		# Przeładowanie zamka po każdym strzale.
+		# Przeładowanie zamka po każdym strzale (łuska wylatuje przy cofnięciu zamka).
 		_play("bolt", float(WeaponData.get_weapon("awp")["cycle"]))
+	else:
+		_eject_shell()
+
+
+## Łuska wylatuje w prawo i do góry z okna wyrzutowego, kręci się i spada poza ekran.
+func _eject_shell() -> void:
+	if model == null or not SHELLS.has(weapon_id):
+		return
+	var e := model.find_child("Eject", true, false) as Node3D
+	if e == null:
+		return
+	var spec: Array = SHELLS[weapon_id]
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshKit.tube(float(spec[0]), -float(spec[1]) * 0.5, float(spec[1]) * 0.5, 8)
+	mi.material_override = WeaponModels.mat("brass")
+	add_child(mi)
+	_use_vm_fov(mi)
+	_set_no_shadows(mi)
+	var inv := global_transform.affine_inverse()
+	var et := inv * e.global_transform
+	mi.transform = Transform3D(et.basis.orthonormalized() * Basis(Vector3.UP, PI * 0.5), et.origin)
+	var gb := (inv * model.global_transform).basis.orthonormalized()
+	var vel := gb * Vector3(randf_range(1.7, 2.3), randf_range(0.9, 1.3), randf_range(-0.05, 0.2))
+	var spin := Vector3(randf_range(-25, 25), randf_range(-35, 35), randf_range(-25, 25))
+	_shells.append([mi, vel, spin, 0.0, false])
+	while _shells.size() > 12:
+		(_shells.pop_front()[0] as Node).queue_free()
+
+
+func _update_shells(delta: float) -> void:
+	var i := 0
+	while i < _shells.size():
+		var sh: Array = _shells[i]
+		var mi: MeshInstance3D = sh[0]
+		sh[3] = float(sh[3]) + delta
+		var v: Vector3 = sh[1]
+		v.y -= 9.0 * delta
+		sh[1] = v
+		mi.position += v * delta
+		mi.rotation += (sh[2] as Vector3) * delta
+		if not sh[4] and float(sh[3]) > 0.5:
+			sh[4] = true
+			Sfx.play_2d("shell", -22.0, randf_range(0.85, 1.2))
+		if float(sh[3]) > 0.8:
+			mi.queue_free()
+			_shells.remove_at(i)
+			continue
+		i += 1
 
 
 func on_reload(duration: float) -> void:
@@ -751,6 +804,7 @@ func animate(delta: float, speed_frac: float, on_floor: bool, crouch: float) -> 
 		_flash_t -= delta
 		if _flash_t <= 0.0 and flash:
 			flash.visible = false
+	_update_shells(delta)
 
 	_update_arms()
 
@@ -765,6 +819,9 @@ func _play_event(ev: String) -> void:
 			Sfx.play_2d("draw", -12.0)
 		"pin":
 			pass
+		"awp_bolt_back":
+			Sfx.play_2d(ev, -8.0)
+			_eject_shell()
 		_:
 			Sfx.play_2d(ev, -8.0)
 

@@ -225,6 +225,10 @@ static func mat(id: String) -> StandardMaterial3D:
 		"band_white":
 			m.albedo_color = Color(0.85, 0.85, 0.82)
 			m.roughness = 0.55
+		"brass":
+			m.albedo_color = Color(0.78, 0.58, 0.25)
+			m.metallic = 0.9
+			m.roughness = 0.3
 		"sight_dot":
 			m.albedo_color = Color(0.95, 0.95, 0.9)
 			m.emission_enabled = true
@@ -473,6 +477,7 @@ static func _build_ak(root: Node3D) -> void:
 		Vector2(0.37, -0.131)]), 0.0195, 0.0035, "metal")
 	MeshKit.inst(root, MeshKit.torus_x(0.0065, 0.0017, 18, 8), mat("metal"), Vector3(-0.02, -0.06, 0.29))
 	_marker(root, "Muzzle", Vector3(0, 0.0, -0.59))
+	_marker(root, "Eject", Vector3(0.018, 0.005, -0.045))
 	root.set_meta("rh", hand_at(Vector3(0.031, -0.091, 0.11), Vector3(-1, 0, 0), Vector3(0.35, -0.2, 1.0)))
 	root.set_meta("lh", hand_at(Vector3(-0.004, -0.063, -0.25), Vector3(0.1, 1, 0), Vector3(-0.75, -0.1, 0.65)))
 	root.set_meta("lh_mag", hand_at(Vector3(-0.036, -0.13, -0.09), Vector3(1, 0, 0), Vector3(-0.3, -1.0, 0.4)))
@@ -523,6 +528,7 @@ static func _build_pistol(root: Node3D) -> void:
 	prof(mag, "p_mag", _pts([Vector2(-0.045, 0.113), Vector2(-0.01, 0.113), Vector2(0.022, 0.0), Vector2(-0.016, 0.0)]), 0.0118, 0.002, "metal_light")
 	prof(mag, "p_magbase", _pts([Vector2(-0.026, 0.002), Vector2(0.029, 0.002), Vector2(0.031, -0.006), Vector2(-0.028, -0.008)]), 0.0158, 0.003, "polymer")
 	_marker(slide, "Muzzle", Vector3(0, 0.019, -0.125))
+	_marker(slide, "Eject", Vector3(0.008, 0.037, -0.006))
 	_pistol_metas(root)
 
 
@@ -584,6 +590,7 @@ static func _build_glock(root: Node3D) -> void:
 	prof(mag, "g_mag", _pts([Vector2(-0.044, 0.113), Vector2(-0.01, 0.113), Vector2(0.022, 0.0), Vector2(-0.016, 0.0)]), 0.0115, 0.002, "polymer")
 	prof(mag, "g_magbase", _pts([Vector2(-0.024, 0.003), Vector2(0.028, 0.003), Vector2(0.03, -0.005), Vector2(-0.027, -0.006)]), 0.0158, 0.0025, "polymer")
 	_marker(slide, "Muzzle", Vector3(0, 0.019, -0.125))
+	_marker(slide, "Eject", Vector3(0.008, 0.036, -0.006))
 	_pistol_metas(root, Vector3(0, -0.062, 0.05), 0.028, 0.0345, 0.05)
 
 
@@ -632,6 +639,7 @@ static func _build_deagle(root: Node3D) -> void:
 	prof(mag, "d_mag", _pts([Vector2(-0.046, 0.118), Vector2(-0.008, 0.118), Vector2(0.024, 0.0), Vector2(-0.017, 0.0)]), 0.0122, 0.002, "metal_light")
 	prof(mag, "d_magbase", _pts([Vector2(-0.026, 0.003), Vector2(0.03, 0.003), Vector2(0.032, -0.007), Vector2(-0.029, -0.008)]), 0.0162, 0.003, "metal_dark")
 	_marker(root, "Muzzle", Vector3(0, 0.024, -0.207))
+	_marker(slide, "Eject", Vector3(0.016, 0.03, -0.008))
 	_pistol_metas(root, Vector3(0, -0.065, 0.055), 0.0286, 0.0405, 0.062)
 
 
@@ -750,6 +758,7 @@ static func _build_m4(root: Node3D) -> void:
 	prof(mag, "m4_magbase", _pts([Vector2(-0.055, -0.185), Vector2(-0.047, -0.188), Vector2(0.022, -0.198), Vector2(0.025, -0.206),
 		Vector2(-0.053, -0.195)]), 0.0138, 0.002, "polymer")
 	_marker(root, "Muzzle", Vector3(0, 0.0, -0.57))
+	_marker(root, "Eject", Vector3(0.0135, 0.006, -0.03))
 	root.set_meta("rh", hand_at(Vector3(0.031, -0.091, 0.11), Vector3(-1, 0, 0), Vector3(0.35, -0.2, 1.0)))
 	root.set_meta("lh", hand_at(Vector3(-0.004, -0.057, -0.255), Vector3(0.1, 1, 0), Vector3(-0.75, -0.1, 0.65)))
 	root.set_meta("lh_mag", hand_at(Vector3(-0.036, -0.13, -0.1), Vector3(1, 0, 0), Vector3(-0.3, -1.0, 0.4)))
@@ -826,6 +835,7 @@ static func _build_awp(root: Node3D) -> void:
 	prof(root, "awp_trig", MeshKit.stroke(MeshKit.bezier(Vector2(0.01, -0.04), Vector2(0.005, -0.05), Vector2(0.007, -0.058),
 		Vector2(0.015, -0.063), 6), 0.005), 0.0032, 0.001, "metal_light")
 	_marker(root, "Muzzle", Vector3(0, 0.0, -0.778))
+	_marker(root, "Eject", Vector3(0.018, 0.004, -0.025))
 	root.set_meta("rh", hand_at(Vector3(0.031, -0.091, 0.11), Vector3(-1, 0, 0), Vector3(0.35, -0.2, 1.0)))
 	root.set_meta("lh", hand_at(Vector3(-0.004, -0.078, -0.24), Vector3(0.1, 1, 0), Vector3(-0.75, -0.1, 0.65)))
 	root.set_meta("lh_mag", hand_at(Vector3(-0.04, -0.1, -0.095), Vector3(1, 0, 0), Vector3(-0.3, -1.0, 0.4)))

@@ -122,7 +122,7 @@ func _show_home() -> void:
 	_text(box, "Jak zagrać ze znajomym", 32, UITheme.ACCENT)
 	_text(box, "1. Obaj włączcie Steama i uruchomcie grę.\n2. Jeden z Was klika „Stwórz grę (host)” i dostaje kod, np. K7Q2M.\n3. Host klika „Zaproś” przy nicku kolegi albo wysyła mu kod.\n4. Kolega klika „Dołącz” w okienku z zaproszeniem (w grze) albo wpisuje kod w „Dołącz do gry (kod)”.\n5. Mecz zaczyna się sam. Wygrywa ten, kto pierwszy wygra 8 rund.")
 	_text(box, "Nie trzeba niczego ustawiać na routerze: połączenie idzie przez serwery Steama.", 19, UITheme.DIM)
-	_text(box, "Sterowanie: WASD – ruch, Spacja – skok, Ctrl – kucanie, Shift – ciche chodzenie, LPM – strzał, PPM – mocny cios nożem, R – przeładowanie, 1/2/3 – broń, Q – poprzednia broń, F – obejrzyj broń, TAB – wyniki, ESC – menu.", 18, UITheme.DIM)
+	_text(box, "Sterowanie: WASD – ruch, Spacja – skok, Ctrl – kucanie, Shift – ciche chodzenie, LPM – strzał, PPM – luneta AWP / mocny cios nożem, B – sklep, R – przeładowanie, 1/2/3 – broń, 4 – granaty, Q – poprzednia broń, F – obejrzyj broń, TAB – wyniki, ESC – menu.", 18, UITheme.DIM)
 
 
 func show_message(text: String) -> void:
@@ -178,6 +178,7 @@ func _on_host() -> void:
 	_friends_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_friends_box)
 	_text(_friends_box, "Lista pojawi się, gdy gra będzie gotowa...", 19, UITheme.DIM)
+	box.add_child(_free_money_box())
 	_invite_btn = null
 	if SteamService.overlay_available():
 		_invite_btn = UITheme.button("Otwórz okno zaproszeń Steama", func(): Net.invite_friend())
@@ -185,6 +186,15 @@ func _on_host() -> void:
 		box.add_child(_invite_btn)
 	box.add_child(UITheme.button("Anuluj", _cancel))
 	Net.host_steam()
+
+
+## Wybór trybu meczu przez hosta: zwykła ekonomia jak w CS albo rozgrzewka z pełnym budżetem.
+func _free_money_box() -> CheckBox:
+	var free := CheckBox.new()
+	free.text = "Rozgrzewka: $16000 na każdą rundę (bez oszczędzania)"
+	free.button_pressed = Net.free_money
+	free.toggled.connect(func(on: bool): Net.free_money = on)
+	return free
 
 
 func _copy_code() -> void:
@@ -295,7 +305,33 @@ func _do_join() -> void:
 
 
 func _on_practice() -> void:
-	Net.start_practice()
+	var box := _clear()
+	_text(box, "Trening z botem", 32, UITheme.ACCENT)
+	_text(box, "Poziom bota:", 21, UITheme.DIM)
+	var diff_row := HBoxContainer.new()
+	diff_row.add_theme_constant_override("separation", 12)
+	box.add_child(diff_row)
+	var diff_buttons: Array[Button] = []
+	var names := ["Łatwy", "Normalny", "Trudny"]
+	for i in names.size():
+		var b := Button.new()
+		b.text = names[i]
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(170, 54)
+		b.button_pressed = Net.bot_difficulty == i
+		diff_row.add_child(b)
+		diff_buttons.append(b)
+		b.pressed.connect(func():
+			Net.bot_difficulty = i
+			for k in diff_buttons.size():
+				diff_buttons[k].set_pressed_no_signal(k == i))
+	_text(box, "Łatwy celuje w tułów i reaguje wolno, Normalny celuje w głowę, Trudny prawie się nie myli.", 18, UITheme.DIM)
+	var free := CheckBox.new()
+	free.text = "Rozgrzewka: $16000 na każdą rundę (bez oszczędzania)"
+	free.button_pressed = Net.free_money
+	free.toggled.connect(func(on: bool): Net.free_money = on)
+	box.add_child(free)
+	box.add_child(UITheme.button("Graj", func(): Net.start_practice()))
 
 
 func _show_lan() -> void:
@@ -315,6 +351,7 @@ func _show_lan() -> void:
 		Settings.save_settings())
 	name_row.add_child(_name_edit)
 	box.add_child(name_row)
+	box.add_child(_free_money_box())
 	box.add_child(UITheme.button("Hostuj w sieci lokalnej", func():
 		_show_busy("Uruchamiam serwer...")
 		Net.host_lan()))

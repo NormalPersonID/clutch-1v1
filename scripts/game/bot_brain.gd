@@ -24,6 +24,13 @@ var _crouching := false
 var _tap_toggle := false
 var _buy_delay := 0.5
 var _bought := false
+## Chodzenie po mapie: droga po siatce, ile jeszcze stać w miejscu, wykrywanie zablokowania.
+var aggression := 0.5
+var _path: Array[Vector3] = []
+var _hold_t := 3.0
+var _lost_t := 10.0
+var _stuck_t := 0.0
+var _last_pos := Vector3.ZERO
 
 
 func _init(p: Player, g: Node, difficulty := 0) -> void:
@@ -35,16 +42,19 @@ func _init(p: Player, g: Node, difficulty := 0) -> void:
 			aim_error_deg = 2.4
 			aim_speed = 6.0
 			aim_head = false
+			aggression = 0.35
 		1:
 			reaction = 0.4
 			aim_error_deg = 1.3
 			aim_speed = 9.0
 			aim_head = true
+			aggression = 0.55
 		_:
 			reaction = 0.25
 			aim_error_deg = 0.4
 			aim_speed = 14.0
 			aim_head = true
+			aggression = 0.7
 
 
 func reset(at: Vector3) -> void:
@@ -54,6 +64,10 @@ func reset(at: Vector3) -> void:
 	_pause = 0.0
 	_bought = false
 	_buy_delay = randf_range(0.15, 0.45)
+	_path.clear()
+	_hold_t = randf_range(2.0, 6.0)
+	_lost_t = 10.0
+	_stuck_t = 0.0
 
 
 ## Zakupy na początku rundy: karabin i pancerz, gdy stać; inaczej Desert Eagle z kamizelką albo oszczędzanie.
@@ -112,8 +126,21 @@ func think(delta: float, input) -> void:
 	if w["type"] != "knife" and int(a[0]) == 0 and int(a[1]) > 0 and not player.is_reloading():
 		input.reload = true
 
+	if sees:
+		_lost_t = 0.0
+		_path.clear()
+	else:
+		_lost_t += delta
 	if not sees:
 		_seen_time = 0.0
+		# Co jakiś czas bot zmienia pozycję: idzie w stronę przeciwnika albo w inne miejsce mapy.
+		if _path.is_empty() and game.can_move():
+			_hold_t -= delta
+			if _hold_t <= 0.0 and _lost_t > 1.0 and player.flash_amount() < 0.3:
+				_plan_route(target)
+		if not _path.is_empty():
+			_follow_path(delta, input)
+			return
 		# Chodzenie na boki wokół pozycji.
 		var right := Basis(Vector3.UP, player.yaw).x
 		var off := (player.global_position - anchor).dot(right)
@@ -172,6 +199,51 @@ func think(delta: float, input) -> void:
 	else:
 		_tap_toggle = not _tap_toggle
 		input.fire = _tap_toggle
+
+
+func _plan_route(target: Player) -> void:
+	var map: GameMap = game.map
+	map.build_nav()
+	if map.nav_nodes.is_empty():
+		_hold_t = 5.0
+		return
+	var start := map.nearest_node(player.global_position)
+	var goal_pos: Vector3
+	if target and target.alive and randf() < aggression:
+		goal_pos = target.global_position + Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+	else:
+		goal_pos = map.nav_nodes[randi() % map.nav_nodes.size()]
+	_path = map.find_path(start, map.nearest_node(goal_pos))
+	# Krótkie odcinki (do ok. 12 m), potem bot znowu chwilę stoi i nasłuchuje.
+	if _path.size() > 6:
+		_path.resize(6)
+	_stuck_t = 0.0
+	_last_pos = player.global_position
+	if _path.is_empty():
+		_hold_t = randf_range(1.0, 3.0)
+
+
+func _follow_path(delta: float, input) -> void:
+	var to := _path[0] - player.global_position
+	to.y = 0.0
+	if to.length() < 0.7:
+		_path.pop_front()
+		if _path.is_empty():
+			anchor = player.global_position
+			_hold_t = randf_range(1.5, 4.5) * (1.4 - aggression)
+		return
+	var dir := to.normalized()
+	var local := Basis(Vector3.UP, player.yaw).inverse() * dir
+	input.move = Vector2(local.x, local.z)
+	_turn_towards(player.get_eye_position() + dir * 6.0, delta * 0.7, Vector2.ZERO)
+	if player.global_position.distance_to(_last_pos) < 0.01:
+		_stuck_t += delta
+	else:
+		_stuck_t = 0.0
+	_last_pos = player.global_position
+	if _stuck_t > 0.8:
+		_path.clear()
+		_hold_t = 0.6
 
 
 func _turn_towards(point: Vector3, delta: float, err_deg: Vector2) -> bool:

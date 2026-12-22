@@ -268,6 +268,9 @@ func _start_round(new_match := false) -> void:
 		for id in players:
 			money[id] = Economy.START_MONEY
 			_loss_streak[id] = 0
+	if Net.free_money and not autotest:
+		for id in players:
+			money[id] = Economy.MAX_MONEY
 	var spawns := {}
 	var keep := {}
 	for id in players:
@@ -284,7 +287,7 @@ func _start_round(new_match := false) -> void:
 		spawns[id] = [pick[0], pick[1]]
 		keep[id] = p.alive and not halftime and not new_match and round_number > 1
 		stats[id]["rounds"] = int(stats[id]["rounds"]) + 1
-	_rpc_start_round.rpc(round_number, _spawn_seq, spawns, keep, teams, halftime)
+	_rpc_start_round.rpc(round_number, _spawn_seq, spawns, keep, teams, halftime, Net.free_money and not autotest)
 	_set_state(State.FREEZE, freeze_time)
 
 
@@ -564,7 +567,7 @@ func _rpc_spawn_players(list: Array) -> void:
 		players_root.add_child(p)
 		players[id] = p
 		if p.is_bot and multiplayer.is_server():
-			p.brain = BotBrain.new(p, self, 1 if autotest else 0)
+			p.brain = BotBrain.new(p, self, 1 if autotest else Net.bot_difficulty)
 		if p.is_local_human:
 			local_player = p
 			if autotest:
@@ -573,7 +576,7 @@ func _rpc_spawn_players(list: Array) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_start_round(round_no: int, seq: int, spawns: Dictionary, keep: Dictionary, teams: Dictionary, halftime: bool) -> void:
+func _rpc_start_round(round_no: int, seq: int, spawns: Dictionary, keep: Dictionary, teams: Dictionary, halftime: bool, rich: bool) -> void:
 	round_number = round_no
 	_round_damage.clear()
 	grenades.clear_all()
@@ -584,7 +587,7 @@ func _rpc_start_round(round_no: int, seq: int, spawns: Dictionary, keep: Diction
 			p.respawn(spawns[id][0], float(spawns[id][1]), seq, bool(keep.get(id, false)))
 			if p.brain:
 				p.brain.reset(spawns[id][0])
-	hud.on_round_start(round_no, halftime)
+	hud.on_round_start(round_no, halftime, rich)
 
 
 @rpc("authority", "call_local", "reliable")

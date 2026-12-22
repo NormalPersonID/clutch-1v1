@@ -375,11 +375,11 @@ func show_notice(text: String) -> void:
 	_notice_t = 2.2
 
 
-func on_round_start(round_no: int, halftime := false) -> void:
+func on_round_start(round_no: int, halftime := false, rich := false) -> void:
 	death_panel.visible = false
 	if halftime:
-		show_center("ZMIANA STRON", "Druga połowa – pieniądze od nowa ($800)", 4.0, UITheme.ACCENT)
-	elif round_no == 1:
+		show_center("ZMIANA STRON", "Druga połowa" if rich else "Druga połowa – pieniądze od nowa ($800)", 4.0, UITheme.ACCENT)
+	elif round_no == 1 and not rich:
 		show_center("RUNDA 1", "Runda pistoletowa – kup coś w sklepie (B)", 3.5)
 	else:
 		show_center("RUNDA %d" % round_no, "Przygotuj się! Sklep: B", 2.5)

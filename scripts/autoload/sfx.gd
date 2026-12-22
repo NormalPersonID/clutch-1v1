@@ -28,6 +28,7 @@ func _ready() -> void:
 	streams["flash_ring"] = _ring(3.2)
 	streams["smoke_pop"] = _hiss(2.6)
 	streams["buy"] = _beeps([1320.0, 1760.0], 0.045)
+	streams["shell"] = _tink(4300.0, 0.03, 0.35)
 	streams["knife_swing"] = _whoosh(0.22)
 	streams["knife_stab"] = _whoosh(0.32)
 	streams["knife_hit"] = _thud(0.16, 140.0, 0.6)
