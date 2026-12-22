@@ -107,6 +107,10 @@ var flash_until := 0.0
 var flash_fade := 0.0
 var _last_drop_time := -10.0
 var _pickup_wait := 0.0
+## Glock-18: tryb serii (prawy przycisk), jak w CS – 3 strzały na jedno naciśnięcie.
+var burst_mode := false
+var _burst_left := 0
+var _burst_next := 0.0
 
 var input := PInput.new()
 
@@ -364,6 +368,7 @@ func switch_to(slot: int, force := false) -> void:
 	shots_fired = 0
 	_set_zoom(0)
 	_rezoom = 0
+	_burst_left = 0
 	_nade_priming = false
 	_nade_thrown_t = -1.0
 	if viewmodel:
@@ -429,6 +434,7 @@ func respawn(pos: Vector3, p_yaw: float, seq: int, keep := false) -> void:
 	reload_end_time = 0.0
 	zoom = 0
 	_rezoom = 0
+	_burst_left = 0
 	_nade_priming = false
 	_nade_thrown_t = -1.0
 	flash_until = 0.0
@@ -864,6 +870,24 @@ func _update_weapon(delta: float) -> void:
 			if is_local_human:
 				Sfx.play_2d("zoom", -14.0)
 
+	if w.has("burst"):
+		if input.zoom:
+			burst_mode = not burst_mode
+			_burst_left = 0
+			if is_local_human:
+				game.hud.show_notice("Tryb: seria 3 strzałów" if burst_mode else "Tryb: pojedyncze strzały")
+				Sfx.play_2d("zoom", -10.0)
+		# Kolejne pociski serii lecą same, nawet po puszczeniu spustu.
+		if _burst_left > 0 and now >= _burst_next and not is_reloading():
+			if int(ammo[weapon_id][0]) > 0:
+				_burst_left -= 1
+				_burst_next = now + 0.055
+				_fire_bullet(w, now)
+				next_attack_time = now + 0.5
+			else:
+				_burst_left = 0
+			return
+
 	var mag: int = ammo[weapon_id][0]
 	if input.reload and not is_reloading() and mag < int(w["mag"]) and int(ammo[weapon_id][1]) > 0:
 		_start_reload(w)
@@ -886,6 +910,10 @@ func _update_weapon(delta: float) -> void:
 			_start_reload(w)
 		return
 	_fire_bullet(w, now)
+	if burst_mode and w.has("burst"):
+		_burst_left = 2
+		_burst_next = now + 0.055
+		next_attack_time = now + 0.5
 
 
 ## Wyrzuca broń z ręki (G). Host tworzy ją na ziemi, a wszyscy usuwają ją z wyposażenia gracza.
@@ -951,6 +979,8 @@ func _fire_bullet(w: Dictionary, now: float) -> void:
 	shots_fired += 1
 
 	var spread := current_inaccuracy()
+	if burst_mode and w.has("burst"):
+		spread += 1.2
 	var dir := -aim_basis(true).z
 	dir = _apply_spread(dir, spread)
 	var origin := get_eye_position()

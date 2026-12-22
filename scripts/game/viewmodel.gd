@@ -48,6 +48,8 @@ const MAX_WRIST_BACK := 0.44
 ## Pole widzenia broni i rąk (pionowe, w stopniach). Węższe niż świat (73,7°), jak viewmodel_fov 68
 ## w CS:GO: broń jest większa i mniej rozciągnięta na brzegach ekranu.
 const VM_FOV := 54.0
+## Bieżące pole widzenia broni (ustawienia: „Pole widzenia broni”).
+static var vm_fov := 54.0
 
 ## Klatki kluczowe: tor -> płaska lista [czas, x, y, z, czas, x, y, z, ...] (czas 0..1).
 ## gp/gr – przesunięcie/obrót broni, lw – waga chwytu lewej dłoni (x: magazynek, y: zamek),
@@ -431,7 +433,7 @@ func _make_flash() -> MeshInstance3D:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_texture = Effects.radial_texture(Color(1.0, 0.85, 0.5, 1.0), Color(1.0, 0.45, 0.1, 0.0))
 	m.use_fov_override = true
-	m.fov_override = VM_FOV
+	m.fov_override = vm_fov
 	mi.material_override = m
 	mi.position = Vector3(0, 0, -0.04)
 	mi.visible = false
@@ -448,11 +450,18 @@ func _use_vm_fov(n: Node) -> void:
 			if not _fov_mats.has(key):
 				var d := m.duplicate() as BaseMaterial3D
 				d.use_fov_override = true
-				d.fov_override = VM_FOV
+				d.fov_override = vm_fov
 				_fov_mats[key] = d
 			gi.material_override = _fov_mats[key]
 	for c in n.get_children():
 		_use_vm_fov(c)
+
+
+## Zmienia pole widzenia broni we wszystkich materiałach widoku z pierwszej osoby.
+static func set_vm_fov(fov: float) -> void:
+	vm_fov = clampf(fov, 45.0, 68.0)
+	for d in _fov_mats.values():
+		(d as BaseMaterial3D).fov_override = vm_fov
 
 
 ## Włącza/wyłącza własne pole widzenia broni (np. do zbliżeń z innej kamery).
@@ -907,6 +916,6 @@ func muzzle_global() -> Vector3:
 			if cam == null:
 				return m.global_position
 			var p := cam.global_transform.affine_inverse() * m.global_position
-			var k := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(VM_FOV) * 0.5)
+			var k := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(vm_fov) * 0.5)
 			return cam.global_transform * Vector3(p.x * k, p.y * k, p.z)
 	return global_position

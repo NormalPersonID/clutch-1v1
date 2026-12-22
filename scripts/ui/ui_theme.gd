@@ -214,6 +214,28 @@ static func settings_box() -> VBoxContainer:
 	size_row.add_child(size_slider)
 	box.add_child(size_row)
 
+	var vm_row := HBoxContainer.new()
+	vm_row.add_theme_constant_override("separation", 12)
+	var vm_label := label("Pole widzenia broni:", 20)
+	vm_label.custom_minimum_size.x = 300
+	vm_row.add_child(vm_label)
+	var vm_slider := HSlider.new()
+	vm_slider.min_value = 45.0
+	vm_slider.max_value = 68.0
+	vm_slider.step = 1.0
+	vm_slider.value = Settings.viewmodel_fov
+	vm_slider.custom_minimum_size = Vector2(260, 30)
+	vm_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var vm_value := label("%d" % int(Settings.viewmodel_fov), 20)
+	vm_slider.value_changed.connect(func(v: float):
+		Settings.viewmodel_fov = v
+		Viewmodel.set_vm_fov(v)
+		vm_value.text = "%d" % int(v)
+		Settings.save_settings())
+	vm_row.add_child(vm_slider)
+	vm_row.add_child(vm_value)
+	box.add_child(vm_row)
+
 	var stat := CheckBox.new()
 	stat.text = "Celownik się nie rozszerza (statyczny)"
 	stat.button_pressed = Settings.crosshair_static

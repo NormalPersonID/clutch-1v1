@@ -17,6 +17,8 @@ var crosshair_style := 0
 var crosshair_size := 1.0
 ## Celownik nie rozszerza się przy ruchu i strzelaniu (jak cl_crosshairstyle 4 w CS).
 var crosshair_static := false
+## Pole widzenia broni (jak viewmodel_fov w CS): mniejsze – broń większa i bliżej środka.
+var viewmodel_fov := 54.0
 
 const CROSSHAIR_COLORS := [
 	["zielony", Color(0.2, 1.0, 0.35)], ["żółty", Color(1.0, 0.92, 0.2)], ["błękitny", Color(0.3, 0.9, 1.0)],
@@ -96,6 +98,7 @@ func load_settings() -> void:
 	crosshair_style = clampi(int(cfg.get_value("video", "crosshair_style", crosshair_style)), 0, 2)
 	crosshair_size = clampf(float(cfg.get_value("video", "crosshair_size", crosshair_size)), 0.5, 2.5)
 	crosshair_static = bool(cfg.get_value("video", "crosshair_static", crosshair_static))
+	viewmodel_fov = clampf(float(cfg.get_value("video", "viewmodel_fov", viewmodel_fov)), 45.0, 68.0)
 
 
 func save_settings() -> void:
@@ -108,12 +111,14 @@ func save_settings() -> void:
 	cfg.set_value("video", "crosshair_style", crosshair_style)
 	cfg.set_value("video", "crosshair_size", crosshair_size)
 	cfg.set_value("video", "crosshair_static", crosshair_static)
+	cfg.set_value("video", "viewmodel_fov", viewmodel_fov)
 	cfg.set_value("player", "name", player_name)
 	cfg.save(PATH)
 
 
 func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	Viewmodel.set_vm_fov(viewmodel_fov)
 	if DisplayServer.get_name() == "headless":
 		changed.emit()
 		return

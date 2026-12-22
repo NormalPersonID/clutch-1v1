@@ -33,8 +33,9 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 | Ctrl | kucanie |
 | Shift | ciche chodzenie (przeciwnik nie słyszy kroków) |
 | Lewy przycisk myszy | strzał / cios nożem / rzut granatem (przytrzymaj i puść) |
-| Prawy przycisk myszy | luneta AWP / mocny cios nożem / lekki rzut granatem |
+| Prawy przycisk myszy | luneta AWP / seria w Glocku / mocny cios nożem / lekki rzut granatem |
 | B | sklep (przed startem rundy i 15 s po starcie, przy swoim odrodzeniu) |
+| G / E | wyrzuć broń / podnieś broń z ziemi (po broni można też po prostu przejść) |
 | R | przeładowanie |
 | 1 / 2 / 3 / 4, kółko myszy | karabin / pistolet / nóż / granaty (ponowne 4 zmienia granat) |
 | Q | poprzednia broń |
@@ -51,11 +52,19 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 - Kto przeżyje rundę, zachowuje broń, granaty i pancerz. Kto zginie, zaczyna od pistoletu.
 - Po 7 rundach zmiana stron, pieniądze od nowa.
 
+### Mapy i boty
+- Nowa mapa **Port**: kontenery w kolorach, otwarty kontener z cienkimi ścianami (można strzelać przez blachę), rampa załadunkowa, wózek widłowy, dźwigi nad wodą, zachód słońca i latarnie.
+- **Pustynia** dostała miasteczko za murami, beczki, worki z piaskiem, framugi, markizy i płoty z desek, przez które przechodzą kule.
+- Mapę wybiera host (i gracz w treningu). Kolega dostaje ją automatycznie.
+- Bot sam kupuje broń, chodzi po mapie i szuka przeciwnika, nie widzi przez dym, a błysk go oślepia. Do wyboru poziom: łatwy, normalny, trudny.
+- Tryb **Rozgrzewka**: $16000 na każdą rundę, bez oszczędzania (do treningu i gry ze znajomym).
+
 ### Nowe bronie
 - **M4A4**: szybszy i łatwiejszy w serii niż AK, ale nie zabija jednym strzałem w głowę w hełmie.
 - **AWP**: luneta pod prawym przyciskiem (dwa przybliżenia), zabija jednym strzałem w tułów, po każdym strzale przeładowanie zamka. Bez lunety bardzo niecelne, jak w CS.
 - **Desert Eagle**: strzał w głowę zabija z bliska, duży odrzut.
-- **Glock-18**: domyślny pistolet terrorystów (20 nabojów).
+- **Glock-18**: domyślny pistolet terrorystów (20 nabojów), prawy przycisk włącza serię 3 strzałów jak w CS.
+- Zabity gracz upuszcza najlepszą broń. Można ją podnieść (E) albo wyrzucić swoją (G).
 - Kule przebijają cienkie ściany (słabiej raniąc).
 
 ### Granaty
@@ -71,6 +80,8 @@ Bez kolegi możesz zagrać przez **Trening z botem**.
 - AWP: prawa dłoń przeładowuje zamek po każdym strzale.
 - Granaty w dłoni: wyciąganie zawleczki lewą dłonią i rzut.
 - Celownik: wybór wyglądu (krzyżyk, krzyżyk z kropką, kropka), koloru i wielkości, opcja celownika statycznego.
+- Ustawienie **Pole widzenia broni** (jak viewmodel_fov w CS).
+- Łuski wylatują z broni przy strzale.
 - Znacznik trafienia przy celowniku, lista wyposażenia, pieniądze w tabeli wyników.
 
 ## Co nowego w wersji 0.2

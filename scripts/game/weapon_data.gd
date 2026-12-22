@@ -67,7 +67,7 @@ const WEAPONS := {
 		"inacc_stand": 0.34, "inacc_crouch": 0.27, "inacc_move": 2.4, "inacc_air": 7.0,
 		"inacc_shot": 0.7, "inacc_shot_max": 3.6, "inacc_recover": 5.5,
 		"pattern": "pistol", "recoil_scale": 0.85, "view_kick": 0.7, "tracer_every": 1,
-		"sound": "glock_shot", "desc": "duży magazynek, słaby na pancerz",
+		"sound": "glock_shot", "desc": "prawy przycisk: seria 3 strzałów", "burst": true,
 	},
 	"p2000": {
 		"name": "P2000", "slot": 2, "type": "pistol", "team": 0,
