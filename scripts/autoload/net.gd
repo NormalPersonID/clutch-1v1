@@ -26,6 +26,7 @@ var opponent_id := 0
 ## Ustawienia meczu wybierane przed grą: poziom bota w treningu (0–2) i rozgrzewka ($16000 co rundę).
 var bot_difficulty := 0
 var free_money := false
+var map_id := "dust"
 
 var _connect_timer := 0.0
 var _ping_timer := 0.0

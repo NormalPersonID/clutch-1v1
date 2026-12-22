@@ -44,6 +44,9 @@ class PInput:
 	var reload := false
 	var slot := 0
 	var inspect := false
+	## Wyrzucenie broni (G) i podniesienie leżącej broni (E).
+	var drop := false
+	var use := false
 
 var game: Node = null
 var peer_id := 0
@@ -102,6 +105,8 @@ var _nade_thrown_t := -1.0
 ## Oślepienie granatem błyskowym: do kiedy pełne i jak długo zanika (czas lokalny).
 var flash_until := 0.0
 var flash_fade := 0.0
+var _last_drop_time := -10.0
+var _pickup_wait := 0.0
 
 var input := PInput.new()
 
@@ -599,6 +604,8 @@ func _gather_human_input() -> void:
 	_fire2_was = input.fire2
 	input.reload = Input.is_action_just_pressed("reload")
 	input.inspect = Input.is_action_just_pressed("inspect")
+	input.drop = Input.is_action_just_pressed("drop")
+	input.use = Input.is_action_just_pressed("use")
 	input.slot = slot_request
 	if Input.is_action_just_pressed("slot_1"):
 		input.slot = 1
@@ -831,6 +838,10 @@ func _update_weapon(delta: float) -> void:
 
 	if input.inspect and viewmodel and not is_reloading() and zoom == 0 and not _nade_priming:
 		viewmodel.on_inspect()
+	if input.drop and (w["type"] == "rifle" or w["type"] == "sniper" or w["type"] == "pistol"):
+		_drop_current()
+		return
+	_check_pickups()
 
 	if w["type"] == "knife":
 		_update_knife(w, now)
@@ -875,6 +886,50 @@ func _update_weapon(delta: float) -> void:
 			_start_reload(w)
 		return
 	_fire_bullet(w, now)
+
+
+## Wyrzuca broń z ręki (G). Host tworzy ją na ziemi, a wszyscy usuwają ją z wyposażenia gracza.
+func _drop_current() -> void:
+	var a: Array = get_ammo()
+	_last_drop_time = _now()
+	game.request_drop(peer_id, current_slot, int(a[0]), int(a[1]), get_eye_position() - Vector3(0, 0.5, 0), -aim_basis(false).z)
+
+
+## Leżąca broń blisko gracza: E podnosi (i zamienia), a gdy miejsce na broń jest wolne, wystarczy po niej przejść.
+func _check_pickups() -> void:
+	if _now() < _pickup_wait:
+		return
+	var d: Dictionary = game.drop_near(global_position)
+	if d.is_empty():
+		return
+	var w := WeaponData.get_weapon(str(d["weapon"]))
+	var slot := int(w["slot"])
+	var free := not inventory.has(slot)
+	var mine_recent := int(d["by"]) == peer_id and _now() - _last_drop_time < 1.5
+	if input.use or (free and not mine_recent):
+		var a: Array = ammo.get(inventory.get(slot, ""), [0, 0])
+		_pickup_wait = _now() + 0.5
+		game.request_pickup(peer_id, int(d["id"]), int(a[0]), int(a[1]))
+
+
+## Wyrzucona broń znika z wyposażenia (wywoływane u wszystkich graczy).
+func on_dropped(slot: int) -> void:
+	if not inventory.has(slot):
+		return
+	inventory.erase(slot)
+	if simulated and alive and current_slot == slot:
+		switch_to(best_slot(), true)
+
+
+## Podniesiona broń (u wszystkich graczy, z amunicją z leżącej broni).
+func on_picked(weapon: String, mag: int, reserve: int) -> void:
+	var slot := int(WeaponData.get_weapon(weapon)["slot"])
+	inventory[slot] = weapon
+	ammo[weapon] = [mag, reserve]
+	if simulated and alive:
+		switch_to(slot, true)
+		if is_local_human:
+			Sfx.play_2d("draw", -8.0)
 
 
 func _start_reload(w: Dictionary) -> void:

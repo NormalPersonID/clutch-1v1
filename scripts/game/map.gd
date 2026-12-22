@@ -1,9 +1,13 @@
 class_name GameMap
 extends Node3D
-## Mapa "Pustynia" zbudowana w kodzie. Układ jest symetryczny względem środka (obrót o 180°),
-## więc obie strony mają identyczne pozycje.
+## Mapy zbudowane w kodzie: "Pustynia" (miasteczko z piaskowca) i "Port" (kontenery o zachodzie słońca).
+## Układ każdej mapy jest symetryczny względem środka (obrót o 180°), więc obie strony mają identyczne pozycje.
 
 const LAYER_WORLD := 1
+const MAPS := {"dust": "Pustynia", "port": "Port"}
+const MAP_ORDER := ["dust", "port"]
+
+var map_id := "dust"
 
 ## Miejsca odrodzenia: [pozycja, kąt patrzenia].
 var spawns := {
@@ -27,11 +31,20 @@ var nav_links: Array = []
 var _nav_built := false
 
 
+func _init(id := "dust") -> void:
+	map_id = id if MAPS.has(id) else "dust"
+
+
 func _ready() -> void:
 	name = "Map"
-	_build_environment()
 	_build_materials()
-	_build_geometry()
+	if map_id == "port":
+		_setup_port()
+		_build_port_environment()
+		_build_port()
+	else:
+		_build_environment()
+		_build_geometry()
 
 
 func _build_environment() -> void:
@@ -600,3 +613,321 @@ func find_path(from_i: int, to_i: int) -> Array[Vector3]:
 		out.push_front(nav_nodes[c])
 		c = prev[c]
 	return out
+
+
+# --- Mapa "Port": kontenery, nabrzeże, zachód słońca -------------------------------------
+
+## Wymiary kontenera 20-stopowego (m): długość, wysokość, szerokość.
+const CONTAINER := Vector3(6.06, 2.59, 2.44)
+const CONTAINER_COLORS := {
+	"red": Color(0.58, 0.16, 0.1), "blue": Color(0.12, 0.3, 0.56), "green": Color(0.16, 0.38, 0.24),
+	"orange": Color(0.86, 0.44, 0.12), "grey": Color(0.62, 0.63, 0.6), "teal": Color(0.1, 0.42, 0.45),
+}
+
+
+func _setup_port() -> void:
+	spawns = {
+		0: [[Vector3(-23, 0, -2), -PI / 2], [Vector3(-23, 0, 2), -PI / 2], [Vector3(-24.5, 0, 0), -PI / 2]],
+		1: [[Vector3(23, 0, 2), PI / 2], [Vector3(23, 0, -2), PI / 2], [Vector3(24.5, 0, 0), PI / 2]],
+	}
+	bot_spots = {
+		0: [Vector3(-20, 0, 2), Vector3(-14, 0, 10), Vector3(-12, 0, -9), Vector3(-16, 0, -2)],
+		1: [Vector3(20, 0, -2), Vector3(14, 0, -10), Vector3(12, 0, 9), Vector3(16, 0, 2)],
+	}
+	test_spawns = {0: [Vector3(-14, 0, -4.4), -PI / 2], 1: [Vector3(14, 0, -4.4), PI / 2]}
+
+
+func _build_port_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.2, 0.25, 0.45)
+	psm.sky_horizon_color = Color(0.98, 0.62, 0.38)
+	psm.ground_bottom_color = Color(0.14, 0.13, 0.14)
+	psm.ground_horizon_color = Color(0.7, 0.45, 0.32)
+	psm.sun_angle_max = 18.0
+	psm.sun_curve = 0.08
+	sky.sky_material = psm
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.55
+	env.ambient_light_energy = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 1.8
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.05
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.85, 0.6, 0.45)
+	env.fog_density = 0.004
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.1
+	env.adjustment_contrast = 1.06
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-21, 118, 0)
+	sun.light_color = Color(1.0, 0.72, 0.48)
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_blur = 1.0
+	add_child(sun)
+
+
+func _build_port_materials() -> void:
+	var asphalt_tex := _noise_tex(51, 0.06, Color(0.55, 0.55, 0.56), Color(1, 1, 1))
+	_mats["asphalt"] = _triplanar(Color(0.32, 0.32, 0.33), asphalt_tex, _noise_normal(52, 0.2, 2.0), 0.35, 0.92)
+	_mats["concrete_p"] = _triplanar(Color(0.58, 0.57, 0.55), _noise_tex(53, 0.04, Color(0.75, 0.75, 0.75), Color(1, 1, 1)),
+		_noise_normal(54, 0.08, 3.0), 0.3, 0.9)
+	var corr := _corrugated_normal()
+	for id in CONTAINER_COLORS:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = CONTAINER_COLORS[id]
+		m.albedo_texture = _noise_tex(55, 0.05, Color(0.72, 0.7, 0.68), Color(1, 1, 1))
+		m.normal_enabled = true
+		m.normal_texture = corr
+		m.normal_scale = 1.0
+		m.metallic = 0.35
+		m.roughness = 0.6
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * 2.2
+		m.uv1_triplanar_sharpness = 6.0
+		_mats["cont_" + id] = m
+	var fence := StandardMaterial3D.new()
+	fence.albedo_color = Color(0.5, 0.52, 0.53)
+	fence.albedo_texture = _noise_tex(56, 0.03, Color(0.7, 0.68, 0.66), Color(1, 1, 1))
+	fence.normal_enabled = true
+	fence.normal_texture = corr
+	fence.metallic = 0.5
+	fence.roughness = 0.5
+	fence.uv1_triplanar = true
+	fence.uv1_world_triplanar = true
+	fence.uv1_scale = Vector3.ONE * 1.6
+	_mats["fence"] = fence
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.2, 0.2, 0.21)
+	steel.metallic = 0.7
+	steel.roughness = 0.45
+	_mats["steel_p"] = steel
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(0.92, 0.7, 0.12)
+	yellow.roughness = 0.6
+	_mats["yellow"] = yellow
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.9, 0.78, 0.3)
+	paint.roughness = 0.8
+	_mats["paint"] = paint
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.1, 0.22, 0.3)
+	water.metallic = 0.3
+	water.roughness = 0.08
+	water.normal_enabled = true
+	water.normal_texture = _noise_normal(57, 0.05, 5.0)
+	water.uv1_scale = Vector3.ONE * 6.0
+	_mats["water"] = water
+	var rubber := StandardMaterial3D.new()
+	rubber.albedo_color = Color(0.05, 0.05, 0.05)
+	rubber.roughness = 0.95
+	_mats["rubber_p"] = rubber
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(1.0, 0.85, 0.6)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.75, 0.45)
+	lamp.emission_energy_multiplier = 3.0
+	_mats["lamp"] = lamp
+
+
+## Blacha falista: pionowe żeberka jako mapa normalnych.
+func _corrugated_normal() -> ImageTexture:
+	var img := Image.create_empty(64, 16, false, Image.FORMAT_RGB8)
+	for x in 64:
+		var h := 0.5 + 0.5 * sin(float(x) / 64.0 * TAU * 4.0)
+		for y in 16:
+			img.set_pixel(x, y, Color(h, h, h))
+	img.bump_map_to_normal_map(6.0)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Kontener: bryła z kolizją, słupki w narożnikach i drzwi z ryglami na jednym końcu.
+## yaw_deg = 0 – kontener leży wzdłuż osi X. open – otwarty na końcach (cienkie ściany, kule przechodzą).
+func _container(base: Vector3, yaw_deg: float, color_id: String, sym := true, open := false) -> void:
+	var b := Basis(Vector3.UP, deg_to_rad(yaw_deg))
+	var mat := "cont_" + color_id
+	var c := base + Vector3(0, CONTAINER.y * 0.5, 0)
+	if open:
+		var t := 0.06
+		for side in [-1.0, 1.0]:
+			_box(c + b * Vector3(0, 0, side * (CONTAINER.z * 0.5 - t * 0.5)), Vector3(CONTAINER.x, CONTAINER.y, t), mat, b, sym)
+		_box(c + b * Vector3(0, CONTAINER.y * 0.5 - t * 0.5, 0), Vector3(CONTAINER.x, t, CONTAINER.z), mat, b, sym)
+		_box(c + b * Vector3(0, -CONTAINER.y * 0.5 + 0.03, 0), Vector3(CONTAINER.x, 0.06, CONTAINER.z), "steel_p", b, sym)
+	else:
+		_box(c, CONTAINER, mat, b, sym)
+	var post := Vector3(0.12, CONTAINER.y + 0.02, 0.12)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_deco(c + b * Vector3(sx * (CONTAINER.x * 0.5 - 0.05), 0, sz * (CONTAINER.z * 0.5 - 0.05)), post, "steel_p", b, sym)
+	for sy in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_deco(c + b * Vector3(0, sy * (CONTAINER.y * 0.5 - 0.05), sz * (CONTAINER.z * 0.5 - 0.05)), Vector3(CONTAINER.x, 0.1, 0.1), "steel_p", b, sym)
+	if not open:
+		# Drzwi z czterema pionowymi ryglami na końcu +X.
+		for k in 4:
+			var zz := -CONTAINER.z * 0.5 + 0.35 + k * (CONTAINER.z - 0.7) / 3.0
+			_deco(c + b * Vector3(CONTAINER.x * 0.5 + 0.03, 0, zz), Vector3(0.04, CONTAINER.y - 0.3, 0.04), "metal", b, sym)
+		_deco(c + b * Vector3(CONTAINER.x * 0.5 + 0.015, 0, 0), Vector3(0.02, CONTAINER.y - 0.2, 0.03), "steel_p", b, sym)
+
+
+func _lamp_post(pos: Vector3, sym := true) -> void:
+	for flip in ([false, true] if sym else [false]):
+		var p := pos if not flip else Vector3(-pos.x, pos.y, -pos.z)
+		_box(p + Vector3(0, 3.0, 0), Vector3(0.16, 6.0, 0.16), "steel_p", Basis.IDENTITY, false)
+		var dir := -Vector3(signf(p.x), 0, 0) if absf(p.x) > absf(p.z) else -Vector3(0, 0, signf(p.z))
+		_deco(p + Vector3(0, 6.0, 0) + dir * 0.5, Vector3(0.1, 0.1, 1.0) if dir.z != 0.0 else Vector3(1.0, 0.1, 0.1), "steel_p", Basis.IDENTITY, false)
+		_deco(p + Vector3(0, 5.88, 0) + dir * 0.95, Vector3(0.4, 0.1, 0.4), "lamp", Basis.IDENTITY, false)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.78, 0.5)
+		l.light_energy = 1.6
+		l.omni_range = 11.0
+		l.shadow_enabled = false
+		l.position = p + Vector3(0, 5.6, 0) + dir * 0.95
+		add_child(l)
+
+
+func _build_port() -> void:
+	_build_port_materials()
+	# Plac z asfaltu z namalowanymi liniami, ogrodzenie z blachy falistej.
+	_box(Vector3(0, -0.25, 0), Vector3(54, 0.5, 36), "asphalt", Basis.IDENTITY, false)
+	_box(Vector3(0, 2.5, -18.0), Vector3(54, 5, 0.3), "fence", Basis.IDENTITY, true)
+	_box(Vector3(-27.0, 2.5, 0), Vector3(0.3, 5, 36), "fence", Basis.IDENTITY, true)
+	_box(Vector3(0, 0.3, -17.75), Vector3(54, 0.6, 0.25), "concrete_p", Basis.IDENTITY, true)
+	_box(Vector3(-26.75, 0.3, 0), Vector3(0.25, 0.6, 36), "concrete_p", Basis.IDENTITY, true)
+	for x in [-24.0, -16.0, -8.0, 0.0, 8.0, 16.0, 24.0]:
+		_deco(Vector3(x, 2.6, -17.8), Vector3(0.14, 5.2, 0.14), "steel_p")
+	for zl in [-6.0, 6.0]:
+		_deco(Vector3(-13.5, 0.005, zl * 1.0 + (1.6 if zl > 0 else -1.6)), Vector3(26, 0.01, 0.12), "paint", Basis.IDENTITY, false)
+		_deco(Vector3(13.5, 0.005, zl * 1.0 + (1.6 if zl > 0 else -1.6)), Vector3(26, 0.01, 0.12), "paint", Basis.IDENTITY, false)
+	_deco(Vector3(0, 0.005, 0), Vector3(0.15, 0.01, 30), "paint", Basis.IDENTITY, false)
+	# Rzędy kontenerów dzielące plac na trzy przejścia (z przerwami).
+	_container(Vector3(-17.5, 0, -6), 0, "red")
+	_container(Vector3(-8.5, 0, -6), 0, "blue")
+	_container(Vector3(-13, 0, 6), 0, "green")
+	_container(Vector3(-6.5, 0, 6), 0, "orange")
+	_container(Vector3(-6.5, CONTAINER.y, 6), 0, "grey")
+	# Środek: kontener w poprzek, skrzynie i szpula kabla.
+	_container(Vector3(0, 0, 0), 90, "teal", false)
+	_box(Vector3(-4.5, 0.5, 2.2), Vector3(1, 1, 1), "crate")
+	_box(Vector3(-9.0, 0.6, -2.6), Vector3(1.2, 1.2, 1.2), "crate")
+	_box(Vector3(-9.0, 1.7, -2.6), Vector3(1.0, 1.0, 1.0), "crate", Basis(Vector3.UP, deg_to_rad(20)))
+	_spool(Vector3(-13.0, 0, 1.6))
+	# Północne przejście: otwarty kontener (można przejść i strzelać przez ściany), skrzynie, wózek widłowy.
+	_container(Vector3(-11, 0, -12), 0, "orange", true, true)
+	_box(Vector3(-19, 0.6, -14.6), Vector3(1.2, 1.2, 1.2), "crate")
+	_box(Vector3(-17.8, 0.5, -15.0), Vector3(1, 1, 1), "crate")
+	_forklift(Vector3(-3.5, 0, -14.2))
+	# Południowe przejście: rampa załadunkowa z podestem i piętrowe kontenery przy ogrodzeniu.
+	_box(Vector3(-8, 0.6, 14.5), Vector3(8, 1.2, 4), "concrete_p")
+	_box(Vector3(-8, 1.21, 12.55), Vector3(8, 0.04, 0.12), "yellow")
+	var ra := atan2(1.2, 2.6)
+	var rl := sqrt(2.6 * 2.6 + 1.2 * 1.2)
+	_box(Vector3(-13.3 + 0.15 * sin(ra), 0.6 - 0.15 * cos(ra), 14.5), Vector3(rl, 0.3, 4), "steel_p", Basis(Vector3.BACK, ra))
+	_container(Vector3(-19, 0, 15.6), 0, "blue")
+	_container(Vector3(-19, CONTAINER.y, 15.6), 0, "red")
+	_box(Vector3(-2.5, 0.5, 9.2), Vector3(1, 1, 1), "crate")
+	# Odrodzenie: budka strażnika i beczki.
+	_box(Vector3(-24.6, 1.3, -9.5), Vector3(2.4, 2.6, 2.4), "concrete_p")
+	_deco(Vector3(-24.6, 2.68, -9.5), Vector3(2.7, 0.15, 2.7), "steel_p")
+	_deco(Vector3(-23.38, 1.6, -9.5), Vector3(0.04, 0.8, 1.6), "window")
+	_barrel(Vector3(-21.5, 0, 8.5), "barrel_b")
+	_barrel(Vector3(-22.2, 0, 9.0), "barrel_r")
+	_barrel(Vector3(-15.5, 0, -10.0), "barrel_g")
+	for lp in [Vector3(-20.5, 0, -16.8), Vector3(-6.0, 0, -16.8), Vector3(-26.0, 0, 5.5), Vector3(-9.5, 0, 16.8)]:
+		_lamp_post(lp)
+	_build_port_backdrop()
+
+
+func _spool(pos: Vector3) -> void:
+	for flip in [false, true]:
+		var p := pos if not flip else Vector3(-pos.x, pos.y, -pos.z)
+		var body := StaticBody3D.new()
+		body.collision_layer = LAYER_WORLD
+		body.collision_mask = 0
+		body.position = p + Vector3(0, 0.9, 0)
+		body.rotation_degrees = Vector3(90, 0, 0)
+		var cs := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = 0.9
+		shape.height = 1.3
+		cs.shape = shape
+		body.add_child(cs)
+		for yy in [-0.6, 0.6]:
+			var disc := MeshInstance3D.new()
+			var dm := CylinderMesh.new()
+			dm.top_radius = 0.9
+			dm.bottom_radius = 0.9
+			dm.height = 0.1
+			disc.mesh = dm
+			disc.material_override = _mats["dark_wood"]
+			disc.position.y = yy
+			body.add_child(disc)
+		var core := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.6
+		cm.bottom_radius = 0.6
+		cm.height = 1.15
+		core.mesh = cm
+		core.material_override = _mats["steel_p"]
+		body.add_child(core)
+		add_child(body)
+
+
+func _forklift(pos: Vector3) -> void:
+	_box(pos + Vector3(0, 0.75, 0), Vector3(2.2, 1.1, 1.2), "yellow")
+	_deco(pos + Vector3(0.3, 1.9, 0), Vector3(1.0, 0.08, 1.15), "steel_p")
+	for sz in [-0.5, 0.5]:
+		_deco(pos + Vector3(0.75, 1.35, sz), Vector3(0.08, 1.1, 0.08), "steel_p")
+		_deco(pos + Vector3(-0.2, 1.35, sz), Vector3(0.08, 1.1, 0.08), "steel_p")
+		_deco(pos + Vector3(-1.25, 1.2, sz * 0.7), Vector3(0.1, 2.4, 0.12), "steel_p")
+		_deco(pos + Vector3(-1.75, 0.08, sz * 0.7), Vector3(1.0, 0.06, 0.14), "steel_p")
+	for sx in [-0.7, 0.7]:
+		for sz in [-0.62, 0.62]:
+			_deco(pos + Vector3(sx, 0.28, sz), Vector3(0.56, 0.56, 0.22), "rubber_p")
+
+
+func _build_port_backdrop() -> void:
+	# Woda za nabrzeżem (z jednej strony) i magazyny z drugiej.
+	_deco(Vector3(0, -1.2, 60), Vector3(260, 0.2, 80), "water", Basis.IDENTITY, false)
+	_deco(Vector3(0, -0.5, 21), Vector3(120, 1.0, 6), "concrete_p", Basis.IDENTITY, false)
+	_deco(Vector3(0, -0.45, -40), Vector3(160, 0.6, 44), "asphalt", Basis.IDENTITY, false)
+	_deco(Vector3(-45, -0.45, 0), Vector3(40, 0.6, 40), "asphalt", Basis.IDENTITY, false)
+	_deco(Vector3(45, -0.45, 0), Vector3(40, 0.6, 40), "asphalt", Basis.IDENTITY, false)
+	for w in [[Vector3(-18, 0, -30), Vector3(22, 11, 14), "cont_grey"], [Vector3(10, 0, -31), Vector3(26, 13, 14), "cont_blue"],
+			[Vector3(-40, 0, -10), Vector3(14, 9, 20), "cont_red"], [Vector3(40, 0, 8), Vector3(14, 10, 22), "cont_teal"]]:
+		_deco((w[0] as Vector3) + Vector3(0, (w[1] as Vector3).y * 0.5, 0), w[1], w[2], Basis.IDENTITY, false)
+	# Stosy kontenerów za ogrodzeniem.
+	var cols := ["red", "blue", "green", "orange", "grey", "teal"]
+	var k := 0
+	for x in [-34.0, -30.0, 31.0, 35.0]:
+		for zc in [-14.0, -6.0, 6.0, 14.0]:
+			for lvl in 1 + (k % 3):
+				_deco(Vector3(x, CONTAINER.y * 0.5 + lvl * CONTAINER.y, zc), Vector3(CONTAINER.z, CONTAINER.y, CONTAINER.x),
+					"cont_" + cols[(k + lvl) % cols.size()], Basis.IDENTITY, false)
+			k += 1
+	# Dźwigi portowe nad wodą.
+	for x in [-22.0, 14.0]:
+		for sx in [-4.0, 4.0]:
+			for sz in [22.0, 30.0]:
+				_deco(Vector3(x + sx, 11, sz), Vector3(0.8, 22, 0.8), "yellow", Basis.IDENTITY, false)
+		_deco(Vector3(x, 22.5, 26), Vector3(10, 1.4, 9), "yellow", Basis.IDENTITY, false)
+		_deco(Vector3(x, 23.5, 34), Vector3(2.2, 1.2, 40), "yellow", Basis.IDENTITY, false)
+		_deco(Vector3(x, 24.8, 20), Vector3(3.2, 2.2, 3.2), "steel_p", Basis.IDENTITY, false)

@@ -42,10 +42,15 @@ var _start_team := {}
 var _buy_until := 0.0
 var _nade_seq := 0
 var _round_over := false
+## Bronie leżące na ziemi: id -> {id, weapon, mag, reserve, pos, node, by}.
+var drops := {}
+var _drop_seq := 0
+var _drops_root: Node3D
 
 
 func _ready() -> void:
-	map = GameMap.new()
+	# Mapę wybiera host; klient dostaje jej nazwę razem z graczami (_rpc_spawn_players).
+	map = GameMap.new(Net.map_id if multiplayer.is_server() else "dust")
 	add_child(map)
 	effects = Effects.new()
 	add_child(effects)
@@ -55,6 +60,9 @@ func _ready() -> void:
 	players_root = Node3D.new()
 	players_root.name = "Players"
 	add_child(players_root)
+	_drops_root = Node3D.new()
+	_drops_root.name = "Drops"
+	add_child(_drops_root)
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
@@ -105,7 +113,7 @@ func _on_opponent_ready(peer_id: int) -> void:
 func _setup_players(list: Array) -> void:
 	for e in list:
 		_start_team[int(e["id"])] = int(e["team"])
-	_rpc_spawn_players.rpc(list)
+	_rpc_spawn_players.rpc(list, map.map_id)
 	_start_match()
 
 
@@ -415,6 +423,16 @@ func _apply_damage(attacker_id: int, target_id: int, hp_dmg: int, armor_dmg: int
 	# Najpierw zmiana życia u wszystkich, potem pieniądze za zabójstwo.
 	target.hp = new_hp
 	_rpc_damage.rpc(target_id, attacker_id, new_hp, new_armor, dealt, hitgroup, weapon_id, killed, headshot, from_pos)
+	if killed:
+		# Zabity upuszcza najlepszą broń (jak w CS) – zwycięzca może ją podnieść.
+		var bs := target.best_slot()
+		if bs == WeaponData.SLOT_PRIMARY or bs == WeaponData.SLOT_SECONDARY:
+			var wid: String = target.inventory[bs]
+			var w := WeaponData.get_weapon(wid)
+			var a: Array = target.ammo.get(wid, [int(w["mag"]), int(w["reserve"])]) if target.simulated else [int(w["mag"]), int(w["reserve"])]
+			var away := (target.global_position - from_pos)
+			away.y = 0.0
+			_spawn_drop(wid, int(a[0]), int(a[1]), target.global_position + Vector3(0, 1.1, 0), away.normalized() * 1.5, target_id)
 	if killed and not self_dmg and players.has(attacker_id):
 		_add_money(attacker_id, Economy.kill_reward(weapon_id), "za zabójstwo (%s)" % WeaponData.get_weapon(weapon_id)["name"])
 
@@ -459,6 +477,7 @@ func _server_buy(id: int, item: String) -> void:
 	if why == "":
 		why = Economy.check_item(p, item, get_money(id))
 	if why != "":
+		print("[BUY] odmowa: gracz %d, %s – %s" % [id, item, why])
 		if p == local_player:
 			hud.show_notice(why)
 		elif not p.is_bot:
@@ -490,6 +509,140 @@ func _rpc_money(id: int, new_money: int, change: int, reason: String) -> void:
 	money[id] = new_money
 	if local_player and id == local_player.peer_id and change != 0:
 		hud.on_money(change, reason)
+
+
+# --- Bronie na ziemi ---------------------------------------------------------------
+
+## Najbliższa leżąca broń w zasięgu ręki (pusty słownik, gdy nic nie leży blisko).
+func drop_near(pos: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := 1.3
+	for id in drops:
+		var d: Dictionary = drops[id]
+		var dp: Vector3 = d["pos"]
+		var dist := Vector2(dp.x - pos.x, dp.z - pos.z).length()
+		if dist < best_d and absf(dp.y - pos.y) < 1.3:
+			best = d
+			best_d = dist
+	return best
+
+
+func request_drop(pid: int, slot: int, mag: int, reserve: int, from: Vector3, dir: Vector3) -> void:
+	if multiplayer.is_server():
+		_server_drop(pid, slot, mag, reserve, from, dir)
+	else:
+		_rpc_req_drop.rpc_id(1, slot, mag, reserve, from, dir)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_req_drop(slot: int, mag: int, reserve: int, from: Vector3, dir: Vector3) -> void:
+	if multiplayer.is_server():
+		_server_drop(multiplayer.get_remote_sender_id(), slot, mag, reserve, from, dir)
+
+
+func _server_drop(pid: int, slot: int, mag: int, reserve: int, from: Vector3, dir: Vector3) -> void:
+	var p: Player = players.get(pid)
+	if p == null or not p.alive or state == State.WAITING:
+		return
+	var wid := str(p.inventory.get(slot, ""))
+	if wid == "" or wid == "knife" or WeaponData.is_nade(wid):
+		return
+	var w := WeaponData.get_weapon(wid)
+	_rpc_dropped.rpc(pid, slot)
+	_spawn_drop(wid, clampi(mag, 0, int(w["mag"])), clampi(reserve, 0, int(w["reserve"])), from, dir.normalized() * 3.2, pid)
+
+
+func request_pickup(pid: int, drop_id: int, cur_mag: int, cur_reserve: int) -> void:
+	if multiplayer.is_server():
+		_server_pickup(pid, drop_id, cur_mag, cur_reserve)
+	else:
+		_rpc_req_pickup.rpc_id(1, drop_id, cur_mag, cur_reserve)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_req_pickup(drop_id: int, cur_mag: int, cur_reserve: int) -> void:
+	if multiplayer.is_server():
+		_server_pickup(multiplayer.get_remote_sender_id(), drop_id, cur_mag, cur_reserve)
+
+
+func _server_pickup(pid: int, drop_id: int, cur_mag: int, cur_reserve: int) -> void:
+	var p: Player = players.get(pid)
+	if p == null or not p.alive or not drops.has(drop_id):
+		return
+	var d: Dictionary = drops[drop_id]
+	var dp: Vector3 = d["pos"]
+	if Vector2(dp.x - p.global_position.x, dp.z - p.global_position.z).length() > 2.3:
+		return
+	var wid: String = d["weapon"]
+	var slot := int(WeaponData.get_weapon(wid)["slot"])
+	var old := str(p.inventory.get(slot, ""))
+	_rpc_drop_remove.rpc(drop_id)
+	if old != "":
+		var ow := WeaponData.get_weapon(old)
+		_rpc_dropped.rpc(pid, slot)
+		_spawn_drop(old, clampi(cur_mag, 0, int(ow["mag"])), clampi(cur_reserve, 0, int(ow["reserve"])),
+			p.global_position + Vector3(0, 1.0, 0), -Basis(Vector3.UP, p.yaw).z * 1.2, pid)
+	_rpc_picked.rpc(pid, wid, int(d["mag"]), int(d["reserve"]))
+
+
+func _spawn_drop(wid: String, mag: int, reserve: int, from: Vector3, vel: Vector3, by: int) -> void:
+	_drop_seq += 1
+	var space := get_world_3d().direct_space_state
+	var h := Vector3(vel.x, 0.0, vel.z) * 0.45
+	var target := from + h
+	var q := PhysicsRayQueryParameters3D.create(from, target, Player.LAYER_WORLD)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		target = (hit["position"] as Vector3) - h.normalized() * 0.25
+	var q2 := PhysicsRayQueryParameters3D.create(target, target + Vector3(0, -6, 0), Player.LAYER_WORLD)
+	var floor_hit := space.intersect_ray(q2)
+	var land := target + Vector3(0, -1.0, 0)
+	if not floor_hit.is_empty():
+		land = (floor_hit["position"] as Vector3) + Vector3(0, 0.025, 0)
+	_rpc_drop_spawn.rpc(_drop_seq, wid, mag, reserve, from, land, by)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_drop_spawn(id: int, wid: String, mag: int, reserve: int, from: Vector3, land: Vector3, by: int) -> void:
+	var node := WeaponModels.build(wid)
+	_drops_root.add_child(node)
+	var yaw := float(id * 2654435761 % 628) / 100.0
+	# Broń leży na boku (prawą stroną do góry), obrócona losowo.
+	var lying := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.5)
+	node.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.4), from)
+	var tw := node.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(node, "global_position", land, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(node, "quaternion", lying.get_rotation_quaternion(), 0.35)
+	tw.chain().tween_callback(func(): Sfx.play_3d("nade_bounce", land, -6.0, 5.0, 0.7))
+	drops[id] = {"id": id, "weapon": wid, "mag": mag, "reserve": reserve, "pos": land, "node": node, "by": by}
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_drop_remove(id: int) -> void:
+	if drops.has(id):
+		(drops[id]["node"] as Node).queue_free()
+		drops.erase(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_dropped(pid: int, slot: int) -> void:
+	var p: Player = players.get(pid)
+	if p:
+		p.on_dropped(slot)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_picked(pid: int, wid: String, mag: int, reserve: int) -> void:
+	var p: Player = players.get(pid)
+	if p:
+		p.on_picked(wid, mag, reserve)
+
+
+func _clear_drops() -> void:
+	for id in drops:
+		(drops[id]["node"] as Node).queue_free()
+	drops.clear()
 
 
 # --- Granaty ----------------------------------------------------------------------
@@ -556,8 +709,20 @@ func _rpc_detonate(key: int, thrower_id: int, kind: String, pos: Vector3) -> voi
 
 # --- Zdarzenia wysyłane przez hosta do obu graczy ---------------------------------------
 
+func _set_map(id: String) -> void:
+	if map and map.map_id == id:
+		return
+	var old := map
+	remove_child(old)
+	old.queue_free()
+	map = GameMap.new(id)
+	add_child(map)
+	move_child(map, 0)
+
+
 @rpc("authority", "call_local", "reliable")
-func _rpc_spawn_players(list: Array) -> void:
+func _rpc_spawn_players(list: Array, map_id: String) -> void:
+	_set_map(map_id)
 	for e in list:
 		var id := int(e["id"])
 		if players.has(id):
@@ -580,6 +745,7 @@ func _rpc_start_round(round_no: int, seq: int, spawns: Dictionary, keep: Diction
 	round_number = round_no
 	_round_damage.clear()
 	grenades.clear_all()
+	_clear_drops()
 	for id in spawns:
 		if players.has(id):
 			var p: Player = players[id]

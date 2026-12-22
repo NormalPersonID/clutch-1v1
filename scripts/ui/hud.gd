@@ -93,6 +93,7 @@ var money_label: Label
 var money_popup: Label
 var buy_hint: Label
 var notice_label: Label
+var pickup_label: Label
 var ammo_label: Label
 var reserve_label: Label
 var weapon_label: Label
@@ -260,6 +261,13 @@ func _ready() -> void:
 	notice_label.size = Vector2(1200, 40)
 	root.add_child(notice_label)
 
+	pickup_label = _outlined(UITheme.label("", 24, Color.WHITE), 7)
+	pickup_label.set_anchors_preset(Control.PRESET_CENTER)
+	pickup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pickup_label.position = Vector2(-600, 70)
+	pickup_label.size = Vector2(1200, 40)
+	root.add_child(pickup_label)
+
 	# Prawy górny róg: zabójstwa.
 	killfeed = VBoxContainer.new()
 	killfeed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -283,7 +291,7 @@ func _ready() -> void:
 	ping_label.position = Vector2(16, 10)
 	root.add_child(ping_label)
 
-	hint_label = UITheme.label("B – sklep    TAB – wyniki    ESC – menu    1/2/3/4 – broń i granaty    R – przeładuj    F – obejrzyj broń", 17, UITheme.DIM)
+	hint_label = UITheme.label("B – sklep    G – wyrzuć broń    E – podnieś    TAB – wyniki    ESC – menu    1/2/3/4 – broń i granaty    R – przeładuj", 17, UITheme.DIM)
 	hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hint_label.position = Vector2(-620, -34)
 	hint_label.size = Vector2(1240, 26)
@@ -522,6 +530,13 @@ func _process(delta: float) -> void:
 			if p.is_reloading():
 				weapon_label.text = "%s – przeładowanie..." % w["name"]
 		inv_label.text = _inventory_text(p)
+		var near: Dictionary = game.drop_near(p.global_position) if p.alive else {}
+		if not near.is_empty():
+			var nw := WeaponData.get_weapon(str(near["weapon"]))
+			var swap := p.inventory.has(int(nw["slot"]))
+			pickup_label.text = "E – %s %s" % ["zamień na" if swap else "podnieś", nw["name"]]
+		else:
+			pickup_label.text = ""
 		_update_crosshair(p, w)
 		crosshair.visible = p.alive and not game.ui_blocking and not p.is_scoped() and w["type"] != "sniper"
 		scope.visible = p.alive and p.is_scoped()

@@ -188,13 +188,26 @@ func _on_host() -> void:
 	Net.host_steam()
 
 
-## Wybór trybu meczu przez hosta: zwykła ekonomia jak w CS albo rozgrzewka z pełnym budżetem.
-func _free_money_box() -> CheckBox:
+## Ustawienia meczu wybierane przez hosta: mapa oraz zwykła ekonomia jak w CS albo rozgrzewka z pełnym budżetem.
+func _free_money_box() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(UITheme.label("Mapa:", 21))
+	var maps := OptionButton.new()
+	for id in GameMap.MAP_ORDER:
+		maps.add_item(GameMap.MAPS[id])
+	maps.selected = maxi(GameMap.MAP_ORDER.find(Net.map_id), 0)
+	maps.item_selected.connect(func(i: int): Net.map_id = GameMap.MAP_ORDER[i])
+	row.add_child(maps)
+	box.add_child(row)
 	var free := CheckBox.new()
 	free.text = "Rozgrzewka: $16000 na każdą rundę (bez oszczędzania)"
 	free.button_pressed = Net.free_money
 	free.toggled.connect(func(on: bool): Net.free_money = on)
-	return free
+	box.add_child(free)
+	return box
 
 
 func _copy_code() -> void:
@@ -326,11 +339,7 @@ func _on_practice() -> void:
 			for k in diff_buttons.size():
 				diff_buttons[k].set_pressed_no_signal(k == i))
 	_text(box, "Łatwy celuje w tułów i reaguje wolno, Normalny celuje w głowę, Trudny prawie się nie myli.", 18, UITheme.DIM)
-	var free := CheckBox.new()
-	free.text = "Rozgrzewka: $16000 na każdą rundę (bez oszczędzania)"
-	free.button_pressed = Net.free_money
-	free.toggled.connect(func(on: bool): Net.free_money = on)
-	box.add_child(free)
+	box.add_child(_free_money_box())
 	box.add_child(UITheme.button("Graj", func(): Net.start_practice()))
 
 

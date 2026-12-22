@@ -45,6 +45,8 @@ func _setup_input() -> void:
 	_bind_key("slot_3", KEY_3)
 	_bind_key("slot_4", KEY_4)
 	_bind_key("buy_menu", KEY_B)
+	_bind_key("drop", KEY_G)
+	_bind_key("use", KEY_E)
 	_bind_key("last_weapon", KEY_Q)
 	_bind_key("inspect", KEY_F)
 	_bind_key("scoreboard", KEY_TAB)

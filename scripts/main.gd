@@ -5,6 +5,7 @@ extends Node
 ##   --autotest-practice    mecz: bot kontra bot na jednym komputerze
 ##   --autotest-host        host w sieci lokalnej sterowany przez bota
 ##   --autotest-join        klient łączący się z 127.0.0.1, sterowany przez bota
+##   --map=port             mapa dla treningu i hosta (domyślnie "dust")
 
 var menu: Control = null
 var game: Game = null
@@ -20,6 +21,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--autotest-"):
 			_autotest = a.trim_prefix("--autotest-")
+		elif a.begins_with("--map="):
+			Net.map_id = a.trim_prefix("--map=")
 	_show_menu("")
 	match _autotest:
 		"practice":
